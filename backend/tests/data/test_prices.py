@@ -64,11 +64,11 @@ def test_backfill_when_empty_requests_full_history(session, inst):
     assert session.get(SourceStatus, "fake").last_success is not None
 
 
-def test_incremental_requests_from_next_day(session, inst):
+def test_incremental_requests_with_10_day_overlap(session, inst):
     refresh_prices(session, inst, [FakeSource(df=frame(date(2024, 1, 2)))], sleep=no_sleep)
     src = FakeSource(df=frame(date(2024, 1, 3)))
     refresh_prices(session, inst, [src], sleep=no_sleep)
-    assert src.starts == [date(2024, 1, 3)]
+    assert src.starts == [date(2023, 12, 23)]
 
 
 def test_falls_back_to_second_source(session, inst):
@@ -113,3 +113,27 @@ def test_stooq_csv_parse():
     assert list(df.columns) == COLUMNS and len(df) == 1
     assert df.iloc[0]["close"] == 1.6 and df.iloc[0]["date"] == date(2024, 1, 3)
     assert StooqPriceSource.parse_csv("No data", None).empty
+
+
+def test_empty_backfill_falls_back_and_records_no_data(session, inst):
+    empty = FakeSource("empty")
+    second = FakeSource("fake2", df=frame(date(2024, 1, 2)))
+    result = refresh_prices(session, inst, [empty, second], sleep=no_sleep)
+    assert result.source_used == "fake2" and result.rows_added == 1
+    st = session.get(SourceStatus, "empty")
+    assert st.last_error == "no data returned" and st.last_success is None
+
+
+def test_empty_incremental_is_success(session, inst):
+    refresh_prices(session, inst, [FakeSource(df=frame(date(2024, 1, 2)))], sleep=no_sleep)
+    result = refresh_prices(session, inst, [FakeSource("e")], sleep=no_sleep)
+    assert result.source_used == "e" and result.rows_added == 0 and result.error is None
+
+
+def test_upsert_updates_existing_row_values(session, inst):
+    refresh_prices(session, inst, [FakeSource(df=frame(date(2024, 1, 2)))], sleep=no_sleep)
+    df = frame(date(2024, 1, 2))
+    df["adj_close"] = 1.2
+    result = refresh_prices(session, inst, [FakeSource(df=df)], sleep=no_sleep)
+    assert result.rows_added == 0
+    assert session.get(PriceDaily, (inst.id, date(2024, 1, 2))).adj_close == 1.2

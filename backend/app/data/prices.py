@@ -12,6 +12,7 @@ from app.models import Instrument, PriceDaily, SourceStatus
 
 ATTEMPTS = 2
 BACKOFF_SECONDS = 2.0
+OVERLAP_DAYS = 10  # re-fetch recent days so adj_close restatements are picked up
 
 
 @dataclass
@@ -76,7 +77,7 @@ def refresh_prices(
     sleep: Callable[[float], None] = time.sleep,
 ) -> RefreshResult:
     last = last_price_date(session, instrument.id)
-    start = last + timedelta(days=1) if last else None
+    start = last - timedelta(days=OVERLAP_DAYS) if last else None
     errors: list[str] = []
     for source in sources:
         symbol = source.symbol_for(instrument)
@@ -90,6 +91,13 @@ def refresh_prices(
             status.last_failure, status.last_error = now, str(exc)
             session.commit()
             errors.append(f"{source.name}: {exc}")
+            continue
+        if df.empty and last is None:
+            msg = "no data returned"
+            status = _status(session, source.name)
+            status.last_failure, status.last_error = now, msg
+            session.commit()
+            errors.append(f"{source.name}: {msg}")
             continue
         added = _upsert(session, instrument.id, df)
         _status(session, source.name).last_success = now
