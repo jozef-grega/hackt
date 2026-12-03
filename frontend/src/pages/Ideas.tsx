@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router"
 import { Disclaimer } from "@/components/Disclaimer"
 import { FreshnessBadge } from "@/components/FreshnessBadge"
 import { PageHeader } from "@/components/PageHeader"
@@ -45,8 +46,14 @@ function draftFor(s: Signal): TradeDraft {
   }
 }
 
+const viewOf = (status: SignalStatus): View => VIEWS.find((v) => v.statuses.includes(status))!.key
+
 export default function Ideas() {
   const [view, setView] = useState<View>("open")
+  // Notification deep link: /ideas?event=<id> opens the view holding that idea and scrolls to it.
+  const [params] = useSearchParams()
+  const linked = Number(params.get("event")) || null
+  const [handledLink, setHandledLink] = useState<number | null>(null)
   const [trading, setTrading] = useState<Signal | null>(null)
   const signals = useSignals()
   const instruments = useInstruments()
@@ -65,6 +72,20 @@ export default function Ideas() {
   }
 
   const all = signals.data ?? []
+  const target = linked === null ? undefined : all.find((s) => s.id === linked)
+
+  // Switch to the target's view once, when the signals have loaded (setState during render, React's
+  // "adjust state when props change" pattern).
+  if (target && handledLink !== target.id) {
+    setHandledLink(target.id)
+    setView(viewOf(target.status))
+  }
+
+  useEffect(() => {
+    if (!target || handledLink !== target.id) return
+    document.getElementById(`signal-${target.id}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" })
+  }, [target, handledLink, view])
+
   const current = VIEWS.find((v) => v.key === view)!
   const shown = all.filter((s) => current.statuses.includes(s.status)).sort(byPriority)
   const currencyOf = (id: number | undefined) => instruments.data?.find((i) => i.id === id)?.currency ?? null
@@ -140,7 +161,8 @@ export default function Ideas() {
       ) : (
         <ul aria-label={current.label} className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
           {shown.map((s) => (
-            <li key={s.id} className="min-w-0">
+            <li key={s.id} id={`signal-${s.id}`} data-highlighted={s.id === linked || undefined}
+                className={cn("min-w-0 scroll-mt-20 rounded-lg", s.id === linked && "ring-2 ring-brass ring-offset-2 ring-offset-background")}>
               <SignalCard
                 signal={s}
                 currency={currencyOf(s.instrument?.id)}
