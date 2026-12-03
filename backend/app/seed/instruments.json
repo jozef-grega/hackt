@@ -1,0 +1,698 @@
+{
+  "instruments": [
+    {
+      "symbol": "VWCE.DE",
+      "yahoo_symbol": "VWCE.DE",
+      "name": "Vanguard FTSE All-World UCITS ETF (USD) Accumulating",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.19,
+      "theme": "world",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "EUNL.DE",
+      "yahoo_symbol": "EUNL.DE",
+      "name": "iShares Core MSCI World UCITS ETF (Acc)",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.2,
+      "theme": "world",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "SXR8.DE",
+      "yahoo_symbol": "SXR8.DE",
+      "name": "iShares Core S&P 500 UCITS ETF (Acc)",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.07,
+      "theme": "us-large-cap",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "VUAA.DE",
+      "yahoo_symbol": "VUAA.DE",
+      "name": "Vanguard S&P 500 UCITS ETF (USD) Accumulating",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.07,
+      "theme": "us-large-cap",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "SXRV.DE",
+      "yahoo_symbol": "SXRV.DE",
+      "name": "iShares NASDAQ 100 UCITS ETF (Acc)",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.33,
+      "theme": "nasdaq100",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "EQQQ.DE",
+      "yahoo_symbol": "EQQQ.DE",
+      "name": "Invesco EQQQ NASDAQ-100 UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": false,
+      "ter": 0.3,
+      "theme": "nasdaq100",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "VVSM.DE",
+      "yahoo_symbol": "VVSM.DE",
+      "name": "VanEck Semiconductor UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.35,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "2B7K.DE",
+      "yahoo_symbol": "2B7K.DE",
+      "name": "iShares MSCI Global Semiconductors UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.35,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "USPY.DE",
+      "yahoo_symbol": "USPY.DE",
+      "name": "L&G Cyber Security UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.69,
+      "theme": "cybersecurity",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "2B76.DE",
+      "yahoo_symbol": "2B76.DE",
+      "name": "iShares Automation & Robotics UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.4,
+      "theme": "ai-robotics",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "XAIX.DE",
+      "yahoo_symbol": "XAIX.DE",
+      "name": "Xtrackers Artificial Intelligence & Big Data UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.35,
+      "theme": "ai",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "IUSN.DE",
+      "yahoo_symbol": "IUSN.DE",
+      "name": "iShares MSCI World Small Cap UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.35,
+      "theme": "world-small-cap",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "SXRT.DE",
+      "yahoo_symbol": "SXRT.DE",
+      "name": "iShares Core EURO STOXX 50 UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": false,
+      "ter": 0.1,
+      "theme": "eurozone",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "IS3N.DE",
+      "yahoo_symbol": "IS3N.DE",
+      "name": "iShares Core MSCI EM IMI UCITS ETF (Acc)",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.18,
+      "theme": "emerging-markets",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "XDWT.DE",
+      "yahoo_symbol": "XDWT.DE",
+      "name": "Xtrackers MSCI World Information Technology UCITS ETF",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.25,
+      "theme": "tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "WTAI.AS",
+      "yahoo_symbol": "WTAI.AS",
+      "name": "WisdomTree Artificial Intelligence UCITS ETF",
+      "exchange": "Amsterdam",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "etf",
+      "domicile": "IE",
+      "ucits": true,
+      "xtb_available": true,
+      "accumulating": true,
+      "ter": 0.4,
+      "theme": "ai",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "AAPL",
+      "yahoo_symbol": "AAPL",
+      "name": "Apple Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "mega-tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "MSFT",
+      "yahoo_symbol": "MSFT",
+      "name": "Microsoft Corp.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "mega-tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "NVDA",
+      "yahoo_symbol": "NVDA",
+      "name": "NVIDIA Corp.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "GOOGL",
+      "yahoo_symbol": "GOOGL",
+      "name": "Alphabet Inc. Class A",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "mega-tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "AMZN",
+      "yahoo_symbol": "AMZN",
+      "name": "Amazon.com Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "mega-tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "META",
+      "yahoo_symbol": "META",
+      "name": "Meta Platforms Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "mega-tech",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "AVGO",
+      "yahoo_symbol": "AVGO",
+      "name": "Broadcom Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "TSM",
+      "yahoo_symbol": "TSM",
+      "name": "Taiwan Semiconductor Manufacturing (ADR)",
+      "exchange": "NYSE",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "AMD",
+      "yahoo_symbol": "AMD",
+      "name": "Advanced Micro Devices Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "ASML.AS",
+      "yahoo_symbol": "ASML.AS",
+      "name": "ASML Holding N.V.",
+      "exchange": "Amsterdam",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "SAP.DE",
+      "yahoo_symbol": "SAP.DE",
+      "name": "SAP SE",
+      "exchange": "XETRA",
+      "currency": "EUR",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "ADBE",
+      "yahoo_symbol": "ADBE",
+      "name": "Adobe Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "CRM",
+      "yahoo_symbol": "CRM",
+      "name": "Salesforce Inc.",
+      "exchange": "NYSE",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "ORCL",
+      "yahoo_symbol": "ORCL",
+      "name": "Oracle Corp.",
+      "exchange": "NYSE",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "NOW",
+      "yahoo_symbol": "NOW",
+      "name": "ServiceNow Inc.",
+      "exchange": "NYSE",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "PANW",
+      "yahoo_symbol": "PANW",
+      "name": "Palo Alto Networks Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "cybersecurity",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "CRWD",
+      "yahoo_symbol": "CRWD",
+      "name": "CrowdStrike Holdings Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "cybersecurity",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "INTU",
+      "yahoo_symbol": "INTU",
+      "name": "Intuit Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "software",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "QCOM",
+      "yahoo_symbol": "QCOM",
+      "name": "Qualcomm Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    },
+    {
+      "symbol": "TXN",
+      "yahoo_symbol": "TXN",
+      "name": "Texas Instruments Inc.",
+      "exchange": "NASDAQ",
+      "currency": "USD",
+      "quote_unit": "major",
+      "type": "stock",
+      "domicile": null,
+      "ucits": false,
+      "xtb_available": true,
+      "accumulating": null,
+      "ter": null,
+      "theme": "semiconductors",
+      "tags": [
+        "verify-on-xtb"
+      ]
+    }
+  ],
+  "buckets": {
+    "world": {
+      "name": "World",
+      "preferred": "VWCE.DE",
+      "alternatives": [
+        "EUNL.DE"
+      ]
+    },
+    "nasdaq100": {
+      "name": "Nasdaq-100",
+      "preferred": "SXRV.DE",
+      "alternatives": [
+        "EQQQ.DE"
+      ]
+    },
+    "tech": {
+      "name": "Tech",
+      "preferred": "VVSM.DE",
+      "alternatives": [
+        "2B7K.DE",
+        "USPY.DE",
+        "2B76.DE",
+        "XAIX.DE",
+        "AAPL",
+        "MSFT",
+        "NVDA",
+        "GOOGL",
+        "AMZN",
+        "META",
+        "AVGO",
+        "TSM",
+        "AMD",
+        "ASML.AS",
+        "SAP.DE",
+        "ADBE",
+        "CRM",
+        "ORCL",
+        "NOW",
+        "PANW",
+        "CRWD",
+        "INTU",
+        "QCOM",
+        "TXN"
+      ]
+    }
+  }
+}
