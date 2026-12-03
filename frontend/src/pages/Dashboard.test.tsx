@@ -33,6 +33,7 @@ const data: DashboardData = {
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   getDashboard: vi.fn(async () => data),
+  refreshData: vi.fn(async () => ({ status: "started" })),
 }))
 
 function renderDashboard() {
@@ -85,5 +86,17 @@ describe("Dashboard", () => {
 
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }))
     expect(await screen.findByRole("list", { name: "Top ideas" })).toBeInTheDocument()
+  })
+
+  it("starts a data refresh from the sources panel, and says when one is already running", async () => {
+    renderDashboard()
+    const panel = await screen.findByRole("region", { name: "Data sources" })
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh data now" }))
+    expect(await within(panel).findByText(/Refresh started/)).toBeInTheDocument()
+    expect(api.refreshData).toHaveBeenCalledTimes(1)
+
+    vi.mocked(api.refreshData).mockRejectedValueOnce(new ApiError(409, "a data refresh is already running"))
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh data now" }))
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(/already running/)
   })
 })

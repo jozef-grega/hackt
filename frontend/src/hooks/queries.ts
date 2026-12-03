@@ -66,6 +66,11 @@ export const useBuckets = () => useQuery({ queryKey: keys.buckets, queryFn: api.
 // Mutations
 export const usePlanDeposit = () => useMutation({ mutationFn: (amount: number) => api.planDeposit(amount) })
 
+export function useRefreshData() {
+  const invalidate = useInvalidate()
+  return useMutation({ mutationFn: api.refreshData, onSuccess: () => invalidate("dashboard") })
+}
+
 export function useUpdateSignal() {
   const invalidate = useInvalidate()
   return useMutation({

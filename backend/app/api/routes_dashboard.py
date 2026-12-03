@@ -1,13 +1,14 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.deps import get_session
+from app.api.deps import get_session, get_session_factory
 from app.api.routes_settings import effective_settings
 from app.api.routes_signals import only_suggestable, signal_out
 from app.api.schemas import AllocationRow, DashboardOut, PortfolioSummary, SourceOut
+from app.jobs import manual
 from app.models import PriceDaily, SignalEvent, SourceStatus
 from app.portfolio.lots import holdings
 from app.portfolio.splitter import core_value_by_bucket
@@ -56,3 +57,11 @@ def dashboard(session: Session = Depends(get_session)):
                  for s in session.scalars(select(SourceStatus).order_by(SourceStatus.source))],
         data_as_of=session.scalar(select(func.max(PriceDaily.date))),
     )
+
+
+@router.post("/refresh", status_code=202)
+def refresh(session_factory: sessionmaker = Depends(get_session_factory)) -> dict:
+    """Run a full data update (as the 22:30 job) in a background thread of the API process."""
+    if not manual.start_refresh(session_factory):
+        raise HTTPException(409, "a data refresh is already running")
+    return {"status": "started"}

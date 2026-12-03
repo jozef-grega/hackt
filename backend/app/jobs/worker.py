@@ -6,7 +6,7 @@ backfill (seeding still happens), e.g. for offline smoke checks.
 import logging
 import os
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Callable
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,7 @@ TZ = ZoneInfo("Europe/Bratislava")
 # skips 15:00 and 22:30 (single trigger, window enforced in intraday_check).
 INTRADAY_START = (15, 30)
 INTRADAY_END = (22, 0)
+DAILY_SLOT = (22, 30)  # Mon-Fri, see build_scheduler
 BACKTEST_REFRESH_MINUTES = 10
 
 
@@ -201,7 +202,8 @@ def intraday_check(session_factory: sessionmaker, now: datetime, *, price_source
         insts = list(s.scalars(select(Instrument).where(Instrument.id.in_(ids)).order_by(Instrument.id)))
         return _refresh_all_prices(s, insts, price_sources, sleep, refresh)
 
-    _step(session_factory, "prices", prices)
+    # Own status name, so an intraday run never hides a missed daily update (see needs_catchup).
+    _step(session_factory, "intraday_prices", prices)
     events = _signals_step(session_factory, today, set(ids))
     _notify_step(session_factory, events, now)
 
@@ -290,14 +292,43 @@ def ensure_seeded(session_factory: sessionmaker) -> bool:
         return True
 
 
+def last_daily_slot(now: datetime) -> datetime:
+    """The most recent scheduled daily_update time (Mon-Fri 22:30 local) at or before `now`."""
+    local = now.astimezone(TZ)
+    slot = local.replace(hour=DAILY_SLOT[0], minute=DAILY_SLOT[1], second=0, microsecond=0)
+    if slot > local:
+        slot -= timedelta(days=1)
+    while slot.weekday() >= 5:
+        slot -= timedelta(days=1)
+    return slot
+
+
+def needs_catchup(session: Session, now: datetime) -> bool:
+    """True when the last successful daily price refresh is older than the last scheduled slot
+    (the PC was off or asleep at 22:30)."""
+    row = session.get(SourceStatus, "job:prices")
+    if row is None or row.last_success is None:
+        return True
+    return row.last_success.replace(tzinfo=timezone.utc) < last_daily_slot(now)
+
+
 def startup(session_factory: sessionmaker, now: datetime) -> str | None:
-    """Work done once when the worker starts. Returns what ran ("first_run") or None."""
+    """Work done once when the worker starts: first-run backfill, else a catch-up daily_update
+    when a scheduled one was missed. Returns "first_run", "catch_up" or None."""
     first_run = ensure_seeded(session_factory)
-    if first_run and os.environ.get("ADVISOR_SKIP_FIRST_RUN") != "1":
+    if os.environ.get("ADVISOR_SKIP_FIRST_RUN") == "1":
+        return None  # offline smoke checks: no network work at start
+    if first_run:
         log.info("first run: backfilling data")
         daily_update(session_factory, now, fundamentals=True)
         weekly_backtest(session_factory)  # recompute on the full history just backfilled
         return "first_run"
+    with session_factory() as s:
+        missed = needs_catchup(s, now)
+    if missed:
+        log.info("missed the scheduled daily update: catching up")
+        daily_update(session_factory, now)
+        return "catch_up"
     return None
 
 

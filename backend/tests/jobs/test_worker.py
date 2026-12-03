@@ -270,3 +270,57 @@ def test_startup_first_run_backfills_then_forces_backtests(sf, monkeypatch):
     monkeypatch.setattr(worker, "weekly_backtest", lambda f: order.append(("backtests", {})))
     assert worker.startup(sf, TUESDAY) == "first_run"
     assert order == [("daily", {"fundamentals": True}), ("backtests", {})]
+
+
+def _prices_ok(sf, when_utc):
+    with sf() as s:
+        s.add(SourceStatus(source="job:prices", last_success=when_utc))
+        s.commit()
+
+
+@pytest.mark.parametrize("now, last_ok_utc, expected", [
+    # Wednesday 08:00: the last slot was Tuesday 22:30 local (21:30 UTC)
+    (datetime(2026, 12, 2, 8, 0, tzinfo=TZ), datetime(2026, 12, 1, 21, 40), False),
+    (datetime(2026, 12, 2, 8, 0, tzinfo=TZ), datetime(2026, 12, 1, 21, 0), True),
+    # Tuesday 22:29: the slot not yet reached today, so Monday 22:30 counts
+    (datetime(2026, 12, 1, 22, 29, tzinfo=TZ), datetime(2026, 11, 30, 21, 45), False),
+    # Sunday: the last slot was Friday 22:30
+    (datetime(2026, 12, 6, 12, 0, tzinfo=TZ), datetime(2026, 12, 4, 21, 35), False),
+    (datetime(2026, 12, 6, 12, 0, tzinfo=TZ), datetime(2026, 12, 4, 12, 0), True),
+    (datetime(2026, 12, 6, 12, 0, tzinfo=TZ), None, True),
+])
+def test_needs_catchup(sf, now, last_ok_utc, expected):
+    if last_ok_utc is not None:
+        _prices_ok(sf, last_ok_utc)
+    with sf() as s:
+        assert worker.needs_catchup(s, now) is expected
+
+
+def test_last_daily_slot():
+    assert worker.last_daily_slot(datetime(2026, 12, 7, 9, 0, tzinfo=TZ)) == datetime(2026, 12, 4, 22, 30, tzinfo=TZ)
+    assert worker.last_daily_slot(datetime(2026, 12, 1, 22, 30, tzinfo=TZ)) == datetime(2026, 12, 1, 22, 30, tzinfo=TZ)
+
+
+def test_startup_catches_up_missed_daily_update(sf, monkeypatch):
+    monkeypatch.delenv("ADVISOR_SKIP_FIRST_RUN", raising=False)
+    worker.ensure_seeded(sf)  # not a first run
+    ran = []
+    monkeypatch.setattr(worker, "daily_update", lambda f, now, **kw: ran.append(now))
+    _prices_ok(sf, datetime(2026, 11, 30, 21, 40))  # Monday's run; Tuesday's was missed
+    wed = datetime(2026, 12, 2, 8, 0, tzinfo=TZ)
+    assert worker.startup(sf, wed) == "catch_up" and ran == [wed]
+
+
+def test_startup_without_missed_run_does_nothing(sf, monkeypatch):
+    monkeypatch.delenv("ADVISOR_SKIP_FIRST_RUN", raising=False)
+    worker.ensure_seeded(sf)
+    monkeypatch.setattr(worker, "daily_update", lambda f, now, **kw: pytest.fail("must not run"))
+    _prices_ok(sf, datetime(2026, 12, 1, 21, 40))
+    assert worker.startup(sf, datetime(2026, 12, 2, 8, 0, tzinfo=TZ)) is None
+
+
+def test_intraday_prices_do_not_count_as_the_daily_update(sf, calls):
+    worker.intraday_check(sf, datetime(2026, 12, 1, 16, 0, tzinfo=TZ), price_sources=[])
+    with sf() as s:
+        assert s.get(SourceStatus, "job:prices") is None
+        assert s.get(SourceStatus, "job:intraday_prices").last_success is not None

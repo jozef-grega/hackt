@@ -8,11 +8,15 @@ from app.db import init_db
 _factory: sessionmaker | None = None
 
 
-def get_session() -> Iterator[Session]:
+def get_session_factory() -> sessionmaker:
     global _factory
     if _factory is None:
         _factory = init_db()
-    with _factory() as session:
+    return _factory
+
+
+def get_session() -> Iterator[Session]:
+    with get_session_factory()() as session:
         yield session
 
 

@@ -8,7 +8,8 @@ import { OpportunityShare } from "@/components/OpportunityShare"
 import { PageHeader } from "@/components/PageHeader"
 import { ScorePill } from "@/components/ScorePill"
 import { StatCard } from "@/components/StatCard"
-import { useDashboard } from "@/hooks/queries"
+import { useDashboard, useRefreshData } from "@/hooks/queries"
+import { ApiError } from "@/lib/api"
 import { formatDate, formatDateTime, formatEur, formatPct } from "@/lib/format"
 import { hasFailed } from "@/lib/freshness"
 import { toneOf } from "@/lib/tone"
@@ -115,6 +116,28 @@ function PortfolioStats({ portfolio: p }: { portfolio: PortfolioSummary }) {
   )
 }
 
+function RefreshButton() {
+  const refresh = useRefreshData()
+  const busy = refresh.error instanceof ApiError && refresh.error.status === 409
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <Button size="sm" variant="outline" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+        Refresh data now
+      </Button>
+      {refresh.isSuccess && (
+        <p role="status" className="text-[0.8125rem] text-muted-foreground">
+          Refresh started. Prices and ideas update in a few minutes; reload the page to see them.
+        </p>
+      )}
+      {refresh.isError && (
+        <p role="alert" className="text-[0.8125rem] text-warn">
+          {busy ? "A refresh is already running. Give it a few minutes." : `Couldn't start a refresh: ${refresh.error.message}`}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** Allocation, opportunity share, top ideas and sources: everything that comes from GET /dashboard. */
 function DashboardPanels({ data }: { data: DashboardData }) {
   const p = data.portfolio
@@ -153,6 +176,7 @@ function DashboardPanels({ data }: { data: DashboardData }) {
             {data.sources.map((s) => <SourceRow key={s.source} source={s} />)}
           </ul>
         )}
+        <RefreshButton />
       </Panel>
     </>
   )

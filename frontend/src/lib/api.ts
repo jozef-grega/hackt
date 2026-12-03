@@ -63,6 +63,8 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
 // Dashboard & deposits
 export const getDashboard = () => request<Dashboard>("GET", "/dashboard")
 export const planDeposit = (amount: number) => request<DepositPlan>("POST", "/deposit-plan", { amount_eur: amount })
+/** Starts a full data update in the background (202); 409 while one is already running. */
+export const refreshData = () => request<{ status: string }>("POST", "/refresh")
 
 // Instruments
 export const listInstruments = (filters: InstrumentFilters = {}) =>

@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_price_source, get_session, get_symbol_info
+from app.api.deps import get_price_source, get_session, get_session_factory, get_symbol_info
 from app.api.main import app, mount_spa
 from app.data.sources import SourceError
 from app.db import init_db
@@ -62,6 +62,7 @@ def client(factory):
             yield s
 
     app.dependency_overrides[get_session] = _session
+    app.dependency_overrides[get_session_factory] = lambda: factory
     app.dependency_overrides[get_price_source] = lambda: FakeSource(_frame())
     app.dependency_overrides[get_symbol_info] = lambda: (lambda sym: {})
     yield TestClient(app)
@@ -528,3 +529,16 @@ def test_deposit_plan_notes_stale_prices(client, factory):
     assert not any("VWCE.DE" in n for n in stale_notes)  # fresh price: no note
     for sym in chosen - {"VWCE.DE"}:  # no prices stored for the others
         assert any(sym in n for n in stale_notes)
+
+
+def test_refresh_endpoint_starts_background_update_and_guards(client, monkeypatch):
+    from app.jobs import manual
+
+    calls = []
+    monkeypatch.setattr(manual, "start_refresh", lambda factory, **kw: calls.append(factory) or True)
+    r = client.post("/api/refresh")
+    assert r.status_code == 202 and r.json() == {"status": "started"}
+    assert len(calls) == 1 and calls[0] is not None
+    monkeypatch.setattr(manual, "start_refresh", lambda factory, **kw: False)
+    r = client.post("/api/refresh")
+    assert r.status_code == 409 and "already running" in r.json()["detail"]
