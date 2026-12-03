@@ -471,7 +471,7 @@ def test_settings_per_key_validation_rejects(client, key, value):
 
 def test_settings_per_key_validation_accepts(client):
     r = client.put("/api/settings", json={
-        "min_order_eur": 25.5, "notify_quiet_start": "22:30", "tz": "Europe/Prague",
+        "min_order_eur": 25.5, "notify_quiet_start": "22:30",
         "allocation_growth": {"world": 40.5, "nasdaq100": 34.5, "tech": 25},
         "notify_detectors": {"quality_dip": False}, "tax_rate_low": 0.2, "notify_max_per_day": 0})
     assert r.status_code == 200 and r.json()["min_order_eur"] == 25.5
@@ -583,3 +583,22 @@ def test_deposit_cheapness_uses_pe_history(factory):
                            index=pd.to_datetime([TODAY - timedelta(days=300 - i) for i in range(300)]))
         price_only = cheapness_score(series, None, 15.0).score
         assert score > price_only  # the P/E at its historic low adds a 100-point component
+
+
+@pytest.mark.parametrize("key,value", [
+    ("tz", "Europe/Prague"), ("daily_update_time", "21:00"), ("daily_update_days", "mon-sun"),
+    ("intraday_interval_minutes", 15), ("intraday_start", "09:00"), ("intraday_end", "17:30"),
+    ("intraday_days", "mon-sun"),
+])
+def test_schedule_settings_are_read_only(client, key, value):
+    before = client.get("/api/settings").json()[key]
+    r = client.put("/api/settings", json={key: value, "min_order_eur": 30})
+    assert r.status_code == 422 and "not editable" in r.json()["detail"] and key in r.json()["detail"]
+    after = client.get("/api/settings").json()
+    assert after[key] == before and after["min_order_eur"] == 25  # nothing saved
+
+
+def test_untrusted_host_header_is_rejected(client):
+    assert client.get("/api/health", headers={"host": "evil.example"}).status_code == 400
+    assert client.get("/api/health", headers={"host": "127.0.0.1:8000"}).status_code == 200
+    assert client.get("/api/health", headers={"host": "localhost:5173"}).status_code == 200

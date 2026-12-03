@@ -10,9 +10,10 @@ def init_db(url: str | None = None) -> sessionmaker:
     if url is None:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         url = f"sqlite:///{DATA_DIR / 'advisor.db'}"
-    kwargs: dict = {}
+    # timeout: wait up to 30 s for a lock (the worker and the API write to the same file)
+    kwargs: dict = {"connect_args": {"timeout": 30}}
     if url in ("sqlite://", "sqlite:///:memory:"):
-        kwargs = {"connect_args": {"check_same_thread": False}, "poolclass": StaticPool}
+        kwargs = {"connect_args": {"check_same_thread": False, "timeout": 30}, "poolclass": StaticPool}
     engine = create_engine(url, **kwargs)
 
     @event.listens_for(engine, "connect")

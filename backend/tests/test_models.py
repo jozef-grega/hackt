@@ -19,3 +19,9 @@ def test_get_setting_falls_back_to_default():
         set_setting(s, "min_order_eur", 50)
         s.commit()
         assert get_setting(s, "min_order_eur") == 50
+
+
+def test_sqlite_busy_timeout_is_30_seconds(tmp_path):
+    f = init_db(f"sqlite:///{tmp_path / 'x.db'}")
+    with f() as s:
+        assert s.connection().exec_driver_sql("PRAGMA busy_timeout").scalar() == 30000

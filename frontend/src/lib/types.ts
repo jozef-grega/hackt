@@ -333,7 +333,12 @@ export interface Settings {
   risk_profile: RiskProfile | null
 }
 
-/** Keys accepted by PUT /api/settings (risk_profile is not one of them). */
-export type EditableSettings = Omit<Settings, "risk_profile">
+/** The refresh schedule is fixed in the worker; PUT /api/settings rejects these keys. */
+export type ScheduleSettingKey =
+  | "tz" | "daily_update_time" | "daily_update_days" | "intraday_interval_minutes"
+  | "intraday_start" | "intraday_end" | "intraday_days"
+
+/** Keys accepted by PUT /api/settings (risk_profile and the schedule are not among them). */
+export type EditableSettings = Omit<Settings, "risk_profile" | ScheduleSettingKey>
 
 export type NotifyChannel = "pc" | "phone"

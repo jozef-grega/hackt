@@ -4,8 +4,7 @@ import pytest
 
 from app.db import init_db
 from app.models import Instrument, Trade
-from app.portfolio.lots import Lot
-from app.portfolio.tax import TaxParams, estimate_sale_tax, wait_benefit, year_summary
+from app.portfolio.tax import TaxParams, estimate_sale_tax, year_summary
 
 P = TaxParams(0.19, 48441.43, 0.25, 500, 500000, False, 0.15)
 BUY = date(2025, 1, 1)
@@ -45,14 +44,6 @@ def test_25_percent_above_threshold():
 def test_health_levy_toggle():
     on = TaxParams(0.19, 48441.43, 0.25, 500, 500000, True, 0.15)
     assert estimate_sale_tax(1000, BUY, SHORT_SELL, 0, 0, on).tax_eur == 170.00
-
-
-def test_wait_benefit_days():
-    lot = Lot(1, BUY, 10, 100.0, "core", 1)
-    w = wait_benefit(lot, 200.0, date(2025, 12, 1), P)
-    assert w.days_to_tax_free == (date(2026, 1, 2) - date(2025, 12, 1)).days
-    assert w.tax_now_eur == 95.00
-    assert wait_benefit(lot, 200.0, date(2026, 2, 1), P).days_to_tax_free == 0
 
 
 def test_year_summary():

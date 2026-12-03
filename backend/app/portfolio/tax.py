@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.data.fx import to_eur
 from app.db import get_setting
 from app.models import Trade
-from app.portfolio.lots import Lot, _minor_ids, build_lots, tax_free_date
+from app.portfolio.lots import _minor_ids, build_lots, tax_free_date
 
 
 @dataclass
@@ -49,12 +49,6 @@ class TaxEstimate:
     tax_eur: float
     exempt: bool
     reason: str
-
-
-@dataclass
-class WaitBenefit:
-    days_to_tax_free: int
-    tax_now_eur: float
 
 
 @dataclass
@@ -113,13 +107,6 @@ def estimate_sale_tax(
     tax = _taxable_tax(taxable, other_income_eur + prior_taxable, params)
     reason = note or "held one year or less: taxable after the yearly short-term exemption"
     return TaxEstimate(_cents(tax), False, reason)
-
-
-def wait_benefit(lot: Lot, price_now_eur: float, today: date, params: TaxParams) -> WaitBenefit:
-    """Tax if the lot were sold today (assumes no other gains this year, no other income)."""
-    gain = lot.qty_open * (price_now_eur - lot.cost_per_unit_eur)
-    est = estimate_sale_tax(gain, lot.buy_date, today, 0.0, 0.0, params)
-    return WaitBenefit(max(0, (tax_free_date(lot.buy_date) - today).days), est.tax_eur)
 
 
 def year_summary(session: Session, year: int) -> YearSummary:

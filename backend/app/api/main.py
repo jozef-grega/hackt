@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.api import routes_dashboard, routes_instruments, routes_portfolio, routes_settings, routes_signals
@@ -9,6 +10,9 @@ from app.data.fx import FxMissing
 from app.portfolio.lots import OversellError
 
 app = FastAPI(title="Investment Advisor")
+# DNS-rebinding guard: only answer requests addressed to this machine ("testserver" is TestClient).
+ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.exception_handler(OversellError)

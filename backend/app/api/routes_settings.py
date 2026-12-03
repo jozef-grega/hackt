@@ -19,6 +19,9 @@ from app.signals.params import DETECTOR_PARAM_KEYS
 router = APIRouter()
 
 EDITABLE_EXTRA = {"opportunity_cap_pct": 0}  # not a default; set by risk profile, editable by user
+# The schedule is fixed in the worker (jobs/worker.py); these are shown but cannot be changed.
+READ_ONLY = {"tz", "daily_update_time", "daily_update_days", "intraday_interval_minutes", "intraday_start",
+             "intraday_end", "intraday_days"}
 
 
 def _setting(session: Session, key: str, fallback: object = None) -> object:
@@ -106,6 +109,9 @@ def put_settings(body: dict, session: Session = Depends(get_session)) -> dict:
     unknown = sorted(k for k in body if k not in allowed)
     if unknown:
         raise HTTPException(422, f"unknown setting key(s): {', '.join(unknown)}")
+    fixed = sorted(k for k in body if k in READ_ONLY)
+    if fixed:
+        raise HTTPException(422, f"not editable (the refresh schedule is fixed): {', '.join(fixed)}")
     errors = [e for k, v in body.items() if (e := validate_setting(k, v))]
     if errors:
         raise HTTPException(422, "; ".join(errors))
