@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analyst.base import Analyst, NoopAnalyst
-from app.data.fx import to_eur
+from app.data.fx import normalise_quote, to_eur
 from app.data.prices import last_price_date
 from app.db import get_setting
 from app.models import FundamentalSnapshot, Instrument, SignalEvent, Trade
@@ -151,7 +151,8 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
 def monitor_positions(
     session: Session, today: date, price_lookup: Callable[[int], float | None]
 ) -> list[SignalEvent]:
-    """Target/stop alerts for open opportunity lots. Core lots never alert."""
+    """Target/stop alerts for open opportunity lots. Core lots never alert.
+    `price_lookup` returns raw listing units (pence for GBp), as target/stop are entered."""
     trades = list(session.scalars(select(Trade).where(Trade.date <= today)))
     watched = {t.id: t for t in trades
                if t.side == "buy" and t.bucket_tag == "opportunity"
@@ -178,16 +179,18 @@ def monitor_positions(
                              lambda e, t=trade.id: (e.payload or {}).get("trade_id") == t):
                 continue
             inst = session.get(Instrument, lot.instrument_id)
-            value_eur = to_eur(session, lot.qty_open * price, inst.currency, today)
+            value_eur = to_eur(session, lot.qty_open * normalise_quote(price, inst), inst.currency, today)
             gain = value_eur - lot.qty_open * lot.cost_per_unit_eur
             tax = estimate_sale_tax(gain, lot.buy_date, today, ytd, tax_params.other_income_eur, tax_params)
             days = max(0, (tax_free_date(lot.buy_date) - today).days)
-            reasons = [f"{inst.symbol} reached its {label} price: {price:.2f} against {level:.2f}."]
+            unit = inst.currency  # listing units, e.g. GBp (pence) for a minor-unit listing
+            reasons = [f"{inst.symbol} reached its {label} price: {price:.2f} {unit} against {level:.2f} {unit}."]
             if 0 < days <= TAX_FREE_NOTE_DAYS:
                 reasons.append(f"Tax-free in {days} days — selling now would cost ~€{tax.tax_eur:.0f} in tax")
             result = SignalResult(detector, lot.instrument_id, score, reasons,
                                   {"price": price}, trade.target_price, trade.stop_price, False)
             extra = {"trade_id": trade.id, "buy_date": lot.buy_date.isoformat(), "price": price,
+                     "price_unit": unit,
                      "target_price": trade.target_price, "stop_price": trade.stop_price,
                      "estimated_tax_eur": tax.tax_eur, "days_to_tax_free": days,
                      "unrealised_gain_eur": gain, "after_tax_eur": None}

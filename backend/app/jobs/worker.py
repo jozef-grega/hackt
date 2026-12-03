@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.analyst.base import NoopAnalyst
 from app.data.fundamentals import refresh_fundamentals, yahoo_fundamentals
-from app.data.fx import EcbFxSource, normalise_quote, refresh_fx, to_eur
+from app.data.fx import EcbFxSource, refresh_fx, to_eur
 from app.data.prices import refresh_prices
 from app.data.sources import StooqPriceSource, YahooPriceSource
 from app.db import init_db
@@ -73,14 +73,11 @@ def _step(session_factory: sessionmaker, name: str, fn: Callable[[Session], str 
 
 
 def make_price_lookup(session: Session) -> Callable[[int], float | None]:
-    """Latest close, normalised to the listing's major currency unit."""
+    """Latest close in raw listing units (pence for GBp listings), the units of a trade's
+    target/stop. Callers normalise only where EUR values are computed."""
     def lookup(instrument_id: int) -> float | None:
-        inst = session.get(Instrument, instrument_id)
-        close = session.scalar(select(PriceDaily.close).where(PriceDaily.instrument_id == instrument_id)
-                               .order_by(PriceDaily.date.desc()).limit(1))
-        if inst is None or close is None:
-            return None
-        return normalise_quote(close, inst)
+        return session.scalar(select(PriceDaily.close).where(PriceDaily.instrument_id == instrument_id)
+                              .order_by(PriceDaily.date.desc()).limit(1))
     return lookup
 
 

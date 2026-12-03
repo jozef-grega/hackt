@@ -172,7 +172,7 @@ def test_intraday_skips_outside_window(sf, calls):
     assert calls["evaluate"] == []
 
 
-def test_latest_close_normalises_minor_units(sf):
+def test_latest_close_is_in_raw_listing_units(sf):
     with sf() as s:
         s.add(Instrument(id=1, symbol="UK", yahoo_symbol="UK", name="UK", exchange="LSE",
                          currency="GBp", quote_unit="minor", type="etf"))
@@ -183,7 +183,7 @@ def test_latest_close_normalises_minor_units(sf):
             s.add(PriceDaily(instrument_id=iid, date=d, close=c))
         s.commit()
         lookup = worker.make_price_lookup(s)
-        assert lookup(1) == pytest.approx(12.34)
+        assert lookup(1) == 1234.0  # pence, like the trade's target/stop
         assert lookup(2) == 5.0
         assert lookup(99) is None
 

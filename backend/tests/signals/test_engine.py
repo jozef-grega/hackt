@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from app.db import init_db, set_setting
-from app.models import Bucket, FundamentalSnapshot, Instrument, PriceDaily, SignalEvent, Trade
+from app.models import Bucket, FundamentalSnapshot, FxDaily, Instrument, PriceDaily, SignalEvent, Trade
 from app.portfolio.tax import TaxParams, estimate_sale_tax
 from app.signals.engine import evaluate_all, monitor_positions
 from tests.signals.test_detectors import GOOD, dipped
@@ -183,3 +183,23 @@ def test_tax_free_window_from_settings(session):
     set_setting(session, "tax_free_approaching_days", 60)
     session.commit()
     assert any(e.detector == "tax_free_milestone" for e in evaluate_all(session, TODAY + timedelta(days=1)))
+
+
+def test_gbp_minor_target_compared_in_pence(session):
+    session.add(Instrument(id=1, symbol="UKX", yahoo_symbol="UKX.L", name="UK", exchange="LSE",
+                           currency="GBp", quote_unit="minor", type="stock"))
+    session.add(FxDaily(currency="GBP", date=TODAY - timedelta(days=40), eur_rate=0.8))
+    session.commit()
+    # bought 10 at 1000p (= GBP 10.00), target 1100p; the latest close is 1200p (GBP 12.00)
+    t = Trade(date=TODAY - timedelta(days=30), instrument_id=1, side="buy", qty=10, price=1000.0,
+              currency="GBp", bucket_tag="opportunity", target_price=1100.0)
+    session.add(t)
+    session.commit()
+    assert monitor_positions(session, TODAY, lambda i: 1050.0) == []  # 1050p is below the 1100p target
+    events = monitor_positions(session, TODAY, lambda i: 1200.0)
+    assert [e.detector for e in events] == ["position_target_hit"]
+    p = events[0].payload
+    assert p["price"] == 1200.0 and p["target_price"] == 1100.0 and p["price_unit"] == "GBp"
+    assert "1200.00 GBp against 1100.00 GBp" in p["reasons"][0]
+    # EUR gain: 10 * (12.00 - 10.00) GBP / 0.8
+    assert p["unrealised_gain_eur"] == pytest.approx(25.0)
