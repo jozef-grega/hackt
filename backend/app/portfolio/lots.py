@@ -1,9 +1,9 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Callable
+from typing import Callable, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,10 +21,10 @@ class OversellError(Exception):
 class TradeIn(BaseModel):
     date: date
     instrument_id: int
-    side: str
-    qty: float
-    price: float
-    fees: float = 0.0
+    side: Literal["buy", "sell"]
+    qty: float = Field(gt=0)
+    price: float = Field(ge=0)
+    fees: float = Field(default=0.0, ge=0)
     currency: str
     bucket_tag: str = "core"
     signal_event_id: int | None = None
@@ -83,6 +83,10 @@ def build_lots(
     open_lots: dict[int, list[Lot]] = defaultdict(list)
     gains: list[RealisedGain] = []
     for t in sorted(trades, key=lambda t: (t.date, t.id if t.id is not None else float("inf"))):
+        if t.side not in ("buy", "sell"):
+            raise ValueError(f"invalid side {t.side!r}")
+        if t.qty <= 0:
+            raise ValueError(f"qty must be positive, got {t.qty}")
         price = t.price / 100.0 if t.instrument_id in minor_ids else t.price
         if t.side == "buy":
             cost = fx(t.qty * price + t.fees, t.currency, t.date)

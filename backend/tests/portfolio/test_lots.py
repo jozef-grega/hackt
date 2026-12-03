@@ -86,3 +86,64 @@ def test_holdings_without_price_and_add_trade_oversell(session):
         add_trade(session, TradeIn(date=date(2025, 2, 1), side="sell", **{**base, "qty": 6}))
     [h] = holdings(session, date(2025, 3, 1))
     assert h.value_eur is None and h.unrealised_eur is None
+
+
+def test_build_lots_rejects_bad_side_and_qty():
+    with pytest.raises(ValueError):
+        build_lots([T(1, date(2025, 1, 1), "BUY", 1, 100)], ident)
+    for qty in (0, -1):
+        for side in ("buy", "sell"):
+            with pytest.raises(ValueError):
+                build_lots([T(1, date(2025, 1, 1), side, qty, 100)], ident)
+
+
+def test_trade_in_validation():
+    from pydantic import ValidationError
+
+    base = dict(date=date(2025, 1, 1), instrument_id=1, side="buy", qty=1, price=1, currency="EUR")
+    TradeIn(**base)
+    for bad in ({"side": "BUY"}, {"qty": 0}, {"qty": -1}, {"price": -1}, {"fees": -1}):
+        with pytest.raises(ValidationError):
+            TradeIn(**{**base, **bad})
+
+
+def test_fx_rates_pinned_to_buy_and_sell_dates():
+    rates = {date(2025, 1, 1): 1.0, date(2025, 2, 1): 2.0}
+    fx = lambda amount, currency, on: amount / rates[on]
+    trades = [
+        Trade(id=1, date=date(2025, 1, 1), instrument_id=1, side="buy", qty=10, price=10,
+              fees=0, currency="USD", bucket_tag="core"),
+        Trade(id=2, date=date(2025, 2, 1), instrument_id=1, side="sell", qty=10, price=20,
+              fees=0, currency="USD", bucket_tag="core"),
+    ]
+    _, gains = build_lots(trades, fx)
+    assert gains[0].gain_eur == pytest.approx(100 - 100)  # proceeds 200/2 at sell FX minus cost 100/1 at buy FX
+    lots, _ = build_lots(trades[:1], fx)
+    assert lots[0].cost_per_unit_eur == pytest.approx(10)
+
+
+def test_minor_unit_instrument_with_fx(session):
+    session.add(Instrument(id=1, symbol="UKX", yahoo_symbol="UKX", name="U", exchange="LSE",
+                           currency="GBp", quote_unit="minor", type="stock"))
+    session.add(FxDaily(currency="GBP", date=date(2025, 1, 1), eur_rate=0.5))
+    session.add(PriceDaily(instrument_id=1, date=date(2025, 2, 1), close=1050.0))
+    session.add(Trade(date=date(2025, 1, 1), instrument_id=1, side="buy", qty=1, price=1000,
+                      fees=0, currency="GBp", bucket_tag="core"))
+    session.commit()
+    [h] = holdings(session, date(2025, 2, 1))
+    assert h.cost_eur == pytest.approx(20.0)   # 10.00 GBP / 0.5
+    assert h.value_eur == pytest.approx(21.0)  # 10.50 GBP / 0.5
+
+
+def test_mixed_bucket_tag(session):
+    session.add(Instrument(id=1, symbol="AAA", yahoo_symbol="AAA", name="A", exchange="X",
+                           currency="EUR", type="stock"))
+    session.add_all([
+        Trade(date=date(2025, 1, 1), instrument_id=1, side="buy", qty=1, price=10, fees=0,
+              currency="EUR", bucket_tag="core"),
+        Trade(date=date(2025, 1, 2), instrument_id=1, side="buy", qty=1, price=10, fees=0,
+              currency="EUR", bucket_tag="opportunity"),
+    ])
+    session.commit()
+    [h] = holdings(session, date(2025, 3, 1))
+    assert h.bucket_tag == "mixed"
