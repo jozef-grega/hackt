@@ -88,6 +88,8 @@ def build_lots(
         if t.qty <= 0:
             raise ValueError(f"qty must be positive, got {t.qty}")
         price = t.price / 100.0 if t.instrument_id in minor_ids else t.price
+        # Fees are always in MAJOR units of the trade currency (pounds for a GBp/GBX listing), so they are
+        # not divided by 100 like the price; to_eur converts GBp/GBX amounts at the GBP rate.
         if t.side == "buy":
             cost = fx(t.qty * price + t.fees, t.currency, t.date)
             open_lots[t.instrument_id].append(

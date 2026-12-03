@@ -50,18 +50,27 @@ export function NumberSetting({ k, label, unit, hint, rate = false }: {
   const form = useSettingsForm()
   const id = useId()
   const stored = form.value(k)
-  const [raw, setRaw] = useState(() => typed(rate ? Number((stored * 100).toFixed(4)) : stored))
+  const toStored = (n: number) => (rate ? Number((n / 100).toFixed(6)) : n)
+  const shown = (v: number) => typed(rate ? Number((v * 100).toFixed(4)) : v)
+  const [raw, setRaw] = useState(() => shown(stored))
+  // Follow values replaced from outside (a risk profile switch, a save), unless the typed text already means it.
+  const [synced, setSynced] = useState(stored)
+  if (stored !== synced) {
+    setSynced(stored)
+    const typedValue = parseAmount(raw)
+    if (typedValue === null || toStored(typedValue) !== stored) setRaw(shown(stored))
+  }
   const error = form.error(k)
 
   const onChange = (text: string) => {
     setRaw(text)
-    const n = parseAmount(text, 4)
+    const n = parseAmount(text)
     if (n === null) {
       form.setInvalid(k, "Enter a number, such as 20 or 1,5.")
       return
     }
     form.setInvalid(k, null)
-    form.set(k, rate ? Number((n / 100).toFixed(6)) : n)
+    form.set(k, toStored(n))
   }
 
   return (

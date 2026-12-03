@@ -110,14 +110,14 @@ interface SignalCardProps {
   signal: Signal
   /** Listing currency of the signal's instrument, when known. */
   currency: string | null
-  /** Hypothetical position size the after-tax figure is computed on. */
-  positionEur: number | null
+  /** A trade was recorded from this idea, even if its status hasn't caught up yet. */
+  recorded?: boolean
   onStatus: (status: SignalStatus) => void
   onTrade: () => void
   busy?: boolean
 }
 
-export function SignalCard({ signal, currency, positionEur, onStatus, onTrade, busy }: SignalCardProps) {
+export function SignalCard({ signal, currency, recorded = false, onStatus, onTrade, busy }: SignalCardProps) {
   const p = signal.payload
   const metrics: Record<string, unknown> = { ...obj(p.metrics), ...("estimated_tax_eur" in p ? { estimated_tax_eur: p.estimated_tax_eur } : {}),
                     ...("unrealised_gain_eur" in p ? { unrealised_gain_eur: p.unrealised_gain_eur } : {}) }
@@ -129,7 +129,7 @@ export function SignalCard({ signal, currency, positionEur, onStatus, onTrade, b
   const note = typeof p.analyst_note === "string" && p.analyst_note.trim() ? p.analyst_note : null
   const shown = METRICS.filter(([k]) => num(metrics[k]) !== null)
   const inst = signal.instrument
-  const tradeLabel = !inst || signal.status === "acted" ? null
+  const tradeLabel = !inst || signal.status === "acted" || recorded ? null
     : BUY_DETECTORS.has(signal.detector) ? "I bought this"
     : SELL_DETECTORS.has(signal.detector) ? "I sold this" : null
   const headingId = `signal-${signal.id}`
@@ -168,13 +168,11 @@ export function SignalCard({ signal, currency, positionEur, onStatus, onTrade, b
 
       {afterTax !== null && (
         <p className="text-sm">
-          <span className="text-muted-foreground">
-            Hypothetical {positionEur !== null ? formatEur(positionEur) : ""} position, sold at the target:
-          </span>{" "}
+          {/* The position size is the setting at the time the signal fired, so it isn't restated here. */}
+          <span className="text-muted-foreground">Hypothetical position — after estimated tax if sold at target:</span>{" "}
           <span className={cn("font-semibold tabular", { gain: "text-gain", loss: "text-loss", neutral: "" }[toneOf(afterTax)])}>
             {formatEur(afterTax, { signed: true })}
-          </span>{" "}
-          <span className="text-muted-foreground">after estimated tax, if the price gets there.</span>
+          </span>
         </p>
       )}
 
@@ -200,6 +198,7 @@ export function SignalCard({ signal, currency, positionEur, onStatus, onTrade, b
 
       <footer className="flex flex-wrap items-center gap-2 border-t pt-3">
         {tradeLabel && <Button size="sm" onClick={onTrade} disabled={busy}>{tradeLabel}</Button>}
+        {recorded && signal.status !== "acted" && <span className="text-[0.8125rem] font-medium text-gain">Trade recorded</span>}
         {signal.status === "new" && <Button size="sm" variant="outline" onClick={() => onStatus("seen")} disabled={busy}>Mark seen</Button>}
         {(signal.status === "new" || signal.status === "seen") && (
           <Button size="sm" variant="ghost" onClick={() => onStatus("dismissed")} disabled={busy}>Dismiss</Button>

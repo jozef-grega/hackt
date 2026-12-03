@@ -163,6 +163,10 @@ function SettingsPage({ settings }: { settings: SettingsData }) {
         <div className="flex min-w-0 flex-col gap-5">
           <RiskProfileSection settings={settings} onApplied={() => {
             setDraft((d) => without(d, "opportunity_cap_pct"))
+            // The fields are remounted from the new values, so earlier unreadable input no longer exists.
+            setInvalid({})
+            setServerErrors((e) => without(e, "opportunity_cap_pct"))
+            setGeneral([])
             setFormKey((k) => k + 1)
             setBucketsKey((k) => k + 1)
           }} />
@@ -172,12 +176,12 @@ function SettingsPage({ settings }: { settings: SettingsData }) {
           ) : instruments.isError ? (
             <LoadError what="instruments" message={instruments.error.message} retry={() => void instruments.refetch()} />
           ) : buckets.data && instruments.data ? (
-            <BucketTargets key={bucketsKey} buckets={buckets.data} instruments={instruments.data} />
+            <BucketTargets key={`buckets-${bucketsKey}`} buckets={buckets.data} instruments={instruments.data} />
           ) : (
             <Pulse className="h-72" />
           )}
 
-          <Fragment key={formKey}>
+          <Fragment key={`fields-${formKey}`}>
             <IdeasSection />
             <NotificationSettings dirty={count > 0} />
             <DetectorsSection />

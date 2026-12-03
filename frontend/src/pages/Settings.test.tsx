@@ -81,9 +81,13 @@ describe("Settings", () => {
 
   it("switches risk profile after confirming, then reloads the buckets", async () => {
     vi.mocked(api.setRiskProfile).mockResolvedValue({ ...settingsFixture, risk_profile: "growth", opportunity_cap_pct: 30 })
+    const growth = [40, 35, 25].map((t, i) => ({ ...bucketsFixture[i], target_pct: t }))
     renderSettings()
     await screen.findByRole("region", { name: "Target allocation" })
     const calls = vi.mocked(api.getBuckets).mock.calls.length
+    // An unreadable field before the switch must not keep blocking saves afterwards.
+    fireEvent.change(screen.getByLabelText("Opportunity cap"), { target: { value: "abc" } })
+    vi.mocked(api.getBuckets).mockResolvedValue(growth)
     fireEvent.click(screen.getByRole("radio", { name: /Growth/ }))
     const dialog = await screen.findByRole("dialog")
     expect(dialog).toHaveTextContent("Your bucket targets become 40 / 35 / 25 %")
@@ -92,6 +96,13 @@ describe("Settings", () => {
     await waitFor(() => expect(api.setRiskProfile).toHaveBeenCalledWith("growth"))
     await waitFor(() => expect(vi.mocked(api.getBuckets).mock.calls.length).toBeGreaterThan(calls))
     expect(await screen.findByRole("radio", { name: /Growth/ })).toHaveAttribute("aria-checked", "true")
+    const section = screen.getByRole("region", { name: "Target allocation" })
+    await waitFor(() => expect(within(section).getByLabelText("World target")).toHaveValue("40"))
+    expect(within(section).getByLabelText("Nasdaq-100 target")).toHaveValue("35")
+    expect(within(section).getByLabelText("Tech target")).toHaveValue("25")
+    expect(screen.getByLabelText("Opportunity cap")).toHaveValue("30")
+    expect(screen.getByLabelText("Opportunity cap")).not.toHaveAttribute("aria-invalid")
+    vi.mocked(api.getBuckets).mockResolvedValue(bucketsFixture)
   })
 
   it("masks the ntfy topic until revealed", async () => {
@@ -101,6 +112,18 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show topic" }))
     expect(topic).toHaveAttribute("type", "text")
     expect(topic).toHaveValue("advisor-s3cretTopic123")
+  })
+
+  it("offers the subscribe link only for an absolute http(s) ntfy server", async () => {
+    renderSettings()
+    expect(await screen.findByRole("link", { name: "Open subscribe link" }))
+      .toHaveAttribute("href", "https://ntfy.sh/advisor-s3cretTopic123")
+    fireEvent.change(screen.getByLabelText("ntfy server"), { target: { value: "ntfy.example.org" } })
+    expect(screen.queryByRole("link", { name: "Open subscribe link" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument()
+    expect(screen.getByText(/Set the ntfy server to a full address/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText("ntfy server"), { target: { value: "javascript:alert(1)" } })
+    expect(screen.queryByRole("link", { name: "Open subscribe link" })).not.toBeInTheDocument()
   })
 
   it("reports a test notification per channel", async () => {

@@ -59,13 +59,24 @@ function TestButton({ channel, label, dirty }: { channel: NotifyChannel; label: 
   )
 }
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname)
+  } catch {
+    return false
+  }
+}
+
 function NtfyTopic() {
   const form = useSettingsForm()
   const [shown, setShown] = useState(false)
   const { copied, copy } = useClipboard()
   const topic = form.value("ntfy_topic")
-  const server = form.value("ntfy_server").replace(/\/+$/, "")
-  const link = topic ? `${server}/${topic}` : null
+  const server = form.value("ntfy_server").trim().replace(/\/+$/, "")
+  // Only an absolute http(s) URL; anything else would send the secret topic somewhere unintended.
+  const serverOk = isHttpUrl(server)
+  const link = topic && serverOk ? `${server}/${encodeURIComponent(topic)}` : null
   const error = form.error("ntfy_topic")
 
   return (
@@ -96,6 +107,11 @@ function NtfyTopic() {
       <p id="ntfy-topic-msg" className={error ? "text-[0.8125rem] text-destructive" : HINT}>
         {error ?? "Anyone who knows the topic can read your alerts, so keep it private. Alerts never include amounts."}
       </p>
+      {topic && !serverOk && (
+        <p className="mt-1 text-[0.8125rem] text-muted-foreground">
+          Set the ntfy server to a full address, such as https://ntfy.sh, to get a subscribe link.
+        </p>
+      )}
       {link && (
         <div className="mt-1 flex flex-col gap-1.5 rounded-md border border-dashed px-3 py-2.5">
           <p className="text-[0.8125rem]">

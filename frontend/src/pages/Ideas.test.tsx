@@ -54,7 +54,7 @@ describe("Ideas", () => {
     renderIdeas()
     const card = await screen.findByRole("article", { name: /MSFT/ })
     expect(within(card).getByRole("list", { name: "Reasons" })).toHaveTextContent("Revenue is still growing")
-    expect(within(card).getByText(/Hypothetical 1\s000,00\s€ position, sold at the target/)).toBeInTheDocument()
+    expect(within(card).getByText("Hypothetical position — after estimated tax if sold at target:")).toBeInTheDocument()
     expect(within(card).getByText(/\+228,40\s€/)).toBeInTheDocument()
     expect(within(card).getByText("63 %")).toBeInTheDocument()
     expect(within(card).getByText(/Cloud growth intact/)).toBeInTheDocument()
@@ -113,5 +113,38 @@ describe("Ideas", () => {
     await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(11, "seen"))
     fireEvent.click(within(screen.getByRole("article", { name: /ASML/ })).getByRole("button", { name: "Dismiss" }))
     await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(12, "dismissed"))
+  })
+
+  it("says the trade was saved when marking the idea fails, offers a retry, and stops offering the buy", async () => {
+    vi.mocked(api.addTrade).mockResolvedValue({
+      id: 71, date: isoDay(), instrument_id: 4, side: "buy", qty: 1, price: 400, fees: 0, currency: "USD", bucket_tag: "opportunity",
+    })
+    vi.mocked(api.updateSignal).mockRejectedValueOnce(new api.ApiError(500, "database is locked"))
+    renderIdeas()
+    const card = await screen.findByRole("article", { name: /MSFT/ })
+    fireEvent.click(within(card).getByRole("button", { name: "I bought this" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Quantity"), { target: { value: "1" } })
+    fireEvent.change(within(dialog).getByLabelText(/^Price per unit/), { target: { value: "400" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save trade" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Trade saved, but the idea couldn't be marked as acted on: database is locked")
+    expect(within(card).queryByRole("button", { name: "I bought this" })).not.toBeInTheDocument()
+    expect(within(card).getByText("Trade recorded")).toBeInTheDocument()
+    expect(api.addTrade).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }))
+    await waitFor(() => expect(api.updateSignal).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.updateSignal).mock.calls[1]).toEqual([11, "acted"])
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  })
+
+  it("shows that data freshness is unknown when it can't be loaded", async () => {
+    vi.mocked(api.getDashboard).mockRejectedValueOnce(new api.ApiError(502, "Bad gateway"))
+    renderIdeas()
+    const status = await screen.findByRole("status", { name: "Data freshness" })
+    expect(status).toHaveAttribute("data-state", "failed")
+    expect(status).toHaveTextContent("Data date unknown")
   })
 })

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
 import { Segmented } from "@/components/ui/segmented"
 import { useAddTrade, useInstruments } from "@/hooks/queries"
-import { parseAmount } from "@/lib/amount"
+import { ambiguousAmount, parseAmount } from "@/lib/amount"
 import { FIELD_ERROR, HINT, INPUT, LABEL } from "@/lib/controls"
 import { isoDay } from "@/lib/format"
 import type { BucketTag, InstrumentRow, Trade, TradeIn } from "@/lib/types"
@@ -25,11 +25,19 @@ interface TradeFormProps {
 /** A number as the user would type it back: sk-SK decimal comma, no grouping. */
 const asTyped = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(n).replace(".", ","))
 
+const isMinor = (currency: string) => currency === "GBp" || currency === "GBX"
+
+/** Prices of a GBp/GBX listing are quoted in pence. */
 function currencyLabel(currency: string): string {
-  return currency === "GBp" || currency === "GBX" ? "GBp, pence" : currency
+  return isMinor(currency) ? "GBp, pence" : currency
 }
 
-type Errors = Partial<Record<"instrument" | "qty" | "price" | "fees" | "target" | "stop", string>>
+/** Fees are always in major units of the trade currency (the backend doesn't scale them like prices). */
+function feesCurrencyLabel(currency: string): string {
+  return isMinor(currency) ? "GBP, pounds" : currency
+}
+
+type Errors = Partial<Record<"instrument" | "date" | "qty" | "price" | "fees" | "target" | "stop", string>>
 
 function NumberField({ id, label, value, onChange, error, hint, placeholder }: {
   id: string; label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string
@@ -75,6 +83,7 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
   const instrument = instruments?.find((i) => i.id === instrumentId) ?? null
   const currency = instrument?.currency ?? null
   const cur = currency ? ` (${currencyLabel(currency)})` : ""
+  const feesCur = currency ? ` (${feesCurrencyLabel(currency)})` : ""
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -85,11 +94,13 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
     const t = side === "buy" && target.trim() ? parseAmount(target, 4) : null
     const s = side === "buy" && stop.trim() ? parseAmount(stop, 4) : null
     if (!instrument) next.instrument = "Choose the instrument you traded."
-    if (q === null || q <= 0) next.qty = "Enter a quantity, such as 2 or 0,5."
-    if (p === null) next.price = "Enter a price, such as 101,25."
+    // noValidate skips the input's own max, so check the date here.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > isoDay()) next.date = "Enter the trade date, today or earlier."
+    if (q === null || q <= 0) next.qty = ambiguousAmount(qty, 6) ?? "Enter a quantity, such as 2 or 0,5."
+    if (p === null) next.price = ambiguousAmount(price, 4) ?? "Enter a price, such as 101,25."
     if (f === null) next.fees = "Enter fees, such as 1,50, or leave it empty."
-    if (side === "buy" && target.trim() && t === null) next.target = "Enter a price, or leave it empty."
-    if (side === "buy" && stop.trim() && s === null) next.stop = "Enter a price, or leave it empty."
+    if (side === "buy" && target.trim() && t === null) next.target = ambiguousAmount(target, 4) ?? "Enter a price, or leave it empty."
+    if (side === "buy" && stop.trim() && s === null) next.stop = ambiguousAmount(stop, 4) ?? "Enter a price, or leave it empty."
     if (t !== null && s !== null && s >= t) next.stop = "The stop should be below the target."
     setErrors(next)
     if (Object.keys(next).length || !instrument || q === null || p === null || f === null) return
@@ -132,12 +143,15 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-date`} className={LABEL}>Date</label>
           <input id={`${id}-date`} type="date" required max={isoDay()} value={date}
-                 onChange={(e) => setDate(e.target.value || isoDay())} className={INPUT} />
+                 onChange={(e) => setDate(e.target.value || isoDay())}
+                 aria-invalid={errors.date ? true : undefined}
+                 aria-describedby={errors.date ? `${id}-date-error` : undefined} className={INPUT} />
+          {errors.date && <p id={`${id}-date-error`} className={FIELD_ERROR}>{errors.date}</p>}
         </div>
 
         <NumberField id={`${id}-qty`} label="Quantity" value={qty} onChange={setQty} error={errors.qty} />
         <NumberField id={`${id}-price`} label={`Price per unit${cur}`} value={price} onChange={setPrice} error={errors.price} />
-        <NumberField id={`${id}-fees`} label={`Fees${cur}`} value={fees} onChange={setFees} error={errors.fees} placeholder="0" />
+        <NumberField id={`${id}-fees`} label={`Fees${feesCur}`} value={fees} onChange={setFees} error={errors.fees} placeholder="0" />
 
         <Segmented name={`${id}-bucket`} legend="Bucket" value={bucket} onChange={setBucket}
                    options={[{ value: "core", label: "Core" }, { value: "opportunity", label: "Opportunity" }]} />

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/PageHeader"
 import { SignalCard } from "@/components/SignalCard"
 import { type TradeDraft, TradeForm } from "@/components/TradeForm"
 import { Button } from "@/components/ui/button"
-import { useDashboard, useInstruments, useSettings, useSignals, useUpdateSignal } from "@/hooks/queries"
+import { useDashboard, useInstruments, useSignals, useUpdateSignal } from "@/hooks/queries"
 import { SELL_DETECTORS } from "@/lib/labels"
 import type { Signal, SignalStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -50,9 +50,19 @@ export default function Ideas() {
   const [trading, setTrading] = useState<Signal | null>(null)
   const signals = useSignals()
   const instruments = useInstruments()
-  const settings = useSettings()
   const dashboard = useDashboard()
   const update = useUpdateSignal()
+  // Marking an idea acted on after its trade saved; kept apart so a failure can't read as "nothing saved".
+  const markActed = useUpdateSignal()
+  const [recorded, setRecorded] = useState<Set<number>>(new Set())
+  const [actedFailed, setActedFailed] = useState<{ id: number; message: string } | null>(null)
+
+  const markAsActed = (id: number) => {
+    setActedFailed(null)
+    markActed.mutate({ id, status: "acted" }, {
+      onError: (e) => setActedFailed({ id, message: e.message }),
+    })
+  }
 
   const all = signals.data ?? []
   const current = VIEWS.find((v) => v.key === view)!
@@ -64,7 +74,17 @@ export default function Ideas() {
       <PageHeader
         title="Ideas"
         description="Signals worth a look, ranked by score. Each shows its reasons, its downside, and how this kind of signal has done before."
-        actions={dashboard.data && <FreshnessBadge dataAsOf={dashboard.data.data_as_of} sources={dashboard.data.sources} />}
+        actions={dashboard.data
+          ? <FreshnessBadge dataAsOf={dashboard.data.data_as_of} sources={dashboard.data.sources} />
+          : dashboard.isError && (
+            <div role="status" aria-label="Data freshness" data-state="failed"
+                 title={`Couldn't load data status: ${dashboard.error.message}`}
+                 className="inline-flex items-center gap-2 rounded-md border border-warn/60 bg-warn/15 px-2.5 py-1.5 text-[0.8125rem] text-warn">
+              <span aria-hidden className="size-1.5 rounded-full bg-warn" />
+              Data date unknown, status didn't load
+              <Button size="xs" variant="ghost" className="text-warn" onClick={() => void dashboard.refetch()}>Retry</Button>
+            </div>
+          )}
       />
 
       <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
@@ -89,6 +109,15 @@ export default function Ideas() {
       </div>
 
       <Disclaimer />
+
+      {actedFailed && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+          <span className="text-destructive">
+            Trade saved, but the idea couldn't be marked as acted on: {actedFailed.message}
+          </span>
+          <Button size="sm" variant="outline" disabled={markActed.isPending} onClick={() => markAsActed(actedFailed.id)}>Retry</Button>
+        </div>
+      )}
 
       {update.isError && (
         <p role="alert" className="text-sm text-destructive first-letter:uppercase">
@@ -115,7 +144,7 @@ export default function Ideas() {
               <SignalCard
                 signal={s}
                 currency={currencyOf(s.instrument?.id)}
-                positionEur={settings.data?.alert_position_eur ?? null}
+                recorded={recorded.has(s.id)}
                 busy={update.isPending && update.variables?.id === s.id}
                 onStatus={(status) => update.mutate({ id: s.id, status })}
                 onTrade={() => setTrading(s)}
@@ -131,7 +160,12 @@ export default function Ideas() {
         initial={trading ? draftFor(trading) : undefined}
         title={trading && SELL_DETECTORS.has(trading.detector) ? `Record the sale of ${trading.instrument?.symbol}` : `Record your ${trading?.instrument?.symbol ?? ""} buy`}
         description="Enter it as it shows in your XTB history. The idea is then marked as acted on."
-        onSaved={() => { if (trading) update.mutate({ id: trading.id, status: "acted" }) }}
+        onSaved={() => {
+          if (!trading) return
+          const id = trading.id
+          setRecorded((prev) => new Set(prev).add(id))
+          markAsActed(id)
+        }}
       />
     </>
   )
