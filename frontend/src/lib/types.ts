@@ -1,0 +1,317 @@
+// Mirrors backend/app/api/schemas.py. Dates are ISO strings: `date` -> "YYYY-MM-DD", `datetime` -> ISO 8601.
+
+export type ISODate = string
+export type ISODateTime = string
+
+export interface InstrumentRef {
+  id: number
+  symbol: string
+  name: string
+}
+
+export type SignalStatus = "new" | "seen" | "dismissed" | "acted"
+
+export interface Signal {
+  id: number
+  detector: string
+  label: string
+  instrument: InstrumentRef | null
+  date: ISODate
+  score: number
+  status: SignalStatus
+  payload: Record<string, unknown>
+}
+
+export interface AllocationRow {
+  bucket_key: string
+  name: string
+  target_pct: number
+  actual_pct: number
+}
+
+export interface PortfolioSummary {
+  value_eur: number
+  cost_eur: number
+  unrealised_eur: number
+  allocation: AllocationRow[]
+  opportunity_pct: number
+  opportunity_cap_pct: number
+  cap_exceeded: boolean
+}
+
+export interface SourceStatus {
+  source: string
+  last_success: ISODateTime | null
+  last_failure: ISODateTime | null
+  last_error: string | null
+}
+
+export interface Dashboard {
+  portfolio: PortfolioSummary
+  top_ideas: Signal[]
+  sources: SourceStatus[]
+  data_as_of: ISODate | null
+}
+
+export interface PlanLine {
+  bucket_key: string
+  instrument_id: number
+  symbol: string
+  amount_eur: number
+  reason: string
+}
+
+export interface DepositPlan {
+  lines: PlanLine[]
+  as_of: ISODate
+  notes: string[]
+}
+
+export type InstrumentType = "stock" | "etf"
+
+export interface InstrumentRow {
+  id: number
+  symbol: string
+  name: string
+  type: string
+  theme: string | null
+  currency: string
+  ucits: boolean
+  accumulating: boolean | null
+  xtb_available: boolean
+  on_watchlist: boolean
+  latest_price: number | null
+  /** Fraction, e.g. 0.12 = 12 %. */
+  return_1y: number | null
+  cheapness: number | null
+  top_signal_score: number | null
+}
+
+export interface InstrumentFilters {
+  type?: string
+  theme?: string
+  ucits?: boolean
+  accumulating?: boolean
+  currency?: string
+  min_score?: number
+  q?: string
+}
+
+export interface Cheapness {
+  score: number | null
+  components: Record<string, number | null>
+  price_only: boolean
+}
+
+export interface InstrumentDetail {
+  id: number
+  symbol: string
+  yahoo_symbol: string
+  name: string
+  exchange: string
+  currency: string
+  type: string
+  domicile: string | null
+  ucits: boolean
+  xtb_available: boolean
+  accumulating: boolean | null
+  ter: number | null
+  theme: string | null
+  tags: string[]
+  on_watchlist: boolean
+  fundamentals: Record<string, unknown>
+  fundamentals_as_of: ISODate | null
+  cheapness: Cheapness
+}
+
+export interface InstrumentPatch {
+  xtb_available?: boolean
+  ucits?: boolean
+  on_watchlist?: boolean
+  theme?: string | null
+  tags?: string[]
+}
+
+export interface InstrumentCreateExtra {
+  symbol?: string
+  name?: string
+  type?: InstrumentType
+  currency?: string
+  exchange?: string
+  ucits?: boolean
+}
+
+export type PriceRange = "1M" | "6M" | "1Y" | "5Y" | "MAX"
+
+export interface PricePoint {
+  date: ISODate
+  open: number | null
+  high: number | null
+  low: number | null
+  close: number | null
+  volume: number | null
+  sma50: number | null
+  sma200: number | null
+  rsi14: number | null
+  /** Percent below the trailing 252-day high. */
+  drawdown: number | null
+}
+
+export interface Backtest {
+  detector: string
+  label: string
+  signals: number
+  /** Keyed by horizon in trading days: "21", "63", "126", "252". */
+  hit_rate: Record<string, number | null>
+  avg_return: Record<string, number | null>
+  first_date: ISODate | null
+  last_date: ISODate | null
+}
+
+export type BucketTag = "core" | "opportunity"
+
+export interface Lot {
+  trade_id: number | null
+  buy_date: ISODate
+  qty_open: number
+  cost_per_unit_eur: number
+  bucket_tag: string
+  tax_free_date: ISODate
+}
+
+export interface Holding {
+  instrument: InstrumentRef
+  qty: number
+  cost_eur: number
+  value_eur: number | null
+  unrealised_eur: number | null
+  bucket_tag: string
+  next_tax_free_date: ISODate | null
+  days_to_tax_free: number | null
+  lots: Lot[]
+}
+
+export interface TradeIn {
+  date: ISODate
+  instrument_id: number
+  side: "buy" | "sell"
+  qty: number
+  price: number
+  fees?: number
+  currency: string
+  bucket_tag?: BucketTag
+  signal_event_id?: number | null
+  target_price?: number | null
+  stop_price?: number | null
+  note?: string | null
+}
+
+export interface Trade {
+  id: number
+  date: ISODate
+  instrument_id: number
+  side: string
+  qty: number
+  price: number
+  fees: number
+  currency: string
+  bucket_tag: string
+}
+
+export interface TradeDetail {
+  id: number
+  date: ISODate
+  instrument: InstrumentRef
+  side: string
+  qty: number
+  price: number
+  fees: number
+  currency: string
+  bucket_tag: string
+  signal_event_id: number | null
+  target_price: number | null
+  stop_price: number | null
+  note: string | null
+}
+
+export interface TradeFilters {
+  instrument_id?: number
+  year?: number
+}
+
+export interface Tax {
+  year: number
+  short_term_gains_eur: number
+  long_term_gains_eur: number
+  estimated_tax_eur: number
+}
+
+export interface Bucket {
+  key: string
+  name: string
+  target_pct: number
+  preferred_instrument_id: number | null
+  alternative_ids: number[]
+}
+
+export type RiskProfile = "cautious" | "balanced" | "growth"
+
+export type Allocation = Record<"world" | "nasdaq100" | "tech", number>
+
+/** GET/PUT /api/settings (effective values: stored overrides on top of defaults). */
+export interface Settings {
+  tz: string
+  min_order_eur: number
+  alert_position_eur: number
+  deposit_cheapness_margin: number
+  opportunity_cap_cautious: number
+  opportunity_cap_balanced: number
+  opportunity_cap_growth: number
+  opportunity_cap_pct: number
+  allocation_cautious: Allocation
+  allocation_balanced: Allocation
+  allocation_growth: Allocation
+  quality_dip_drawdown_pct: number
+  rsi_period: number
+  rsi_oversold: number
+  valuation_low_percentile: number
+  breakout_volume_multiple: number
+  breakout_volume_avg_days: number
+  drift_threshold_pp: number
+  tax_free_approaching_days: number
+  alert_cooldown_days: number
+  notify_min_score: number
+  notify_max_per_day: number
+  notify_quiet_start: string
+  notify_quiet_end: string
+  notify_weekly_digest: boolean
+  notify_phone: boolean
+  notify_pc: boolean
+  notify_monthly_deposit_reminder: boolean
+  notify_enabled: boolean
+  notify_detectors: Record<string, boolean>
+  ntfy_server: string
+  ntfy_topic: string | null
+  app_base_url: string
+  tax_rate_low: number
+  tax_threshold_eur: number
+  tax_rate_high: number
+  tax_short_term_exemption_eur: number
+  tax_long_term_exemption_cap_eur: number
+  tax_health_levy_enabled: boolean
+  tax_health_levy_rate: number
+  tax_other_income_eur: number
+  daily_update_time: string
+  daily_update_days: string
+  intraday_interval_minutes: number
+  intraday_start: string
+  intraday_end: string
+  intraday_days: string
+  /** Read-only: set via POST /api/settings/risk-profile. */
+  risk_profile: RiskProfile | null
+}
+
+/** Keys accepted by PUT /api/settings (risk_profile is not one of them). */
+export type EditableSettings = Omit<Settings, "risk_profile">
+
+export type NotifyChannel = "pc" | "phone"

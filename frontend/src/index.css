@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/bricolage-grotesque/standard.css";
+@import "@fontsource-variable/public-sans/wght.css";
+
+/*
+ * Design language: "night ledger".
+ * Deep ink-navy surfaces, paper-white text, a single brass accent for the things that
+ * matter (primary actions, strong scores, the active page). Gains and losses are calm
+ * teal and coral so they read without shouting. Stale or failed data uses an amber
+ * warning tone that is never reused for decoration.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Bricolage Grotesque Variable", var(--font-sans);
+  --font-display: "Bricolage Grotesque Variable", var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Finance semantics */
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --color-warn: var(--warn);
+  --color-brass: var(--brass);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* Light: cool paper, ink text, darker brass for contrast. */
+:root {
+  --radius: 0.625rem;
+  --background: #f2f4f7;
+  --foreground: #111b2e;
+  --card: #ffffff;
+  --card-foreground: #111b2e;
+  --popover: #ffffff;
+  --popover-foreground: #111b2e;
+  --primary: #85601f;
+  --primary-foreground: #fffaf0;
+  --secondary: #e6eaf0;
+  --secondary-foreground: #111b2e;
+  --muted: #e6eaf0;
+  --muted-foreground: #556178;
+  --accent: #e6eaf0;
+  --accent-foreground: #111b2e;
+  --destructive: #c0392f;
+  --border: #d5dbe5;
+  --input: #c9d1dd;
+  --ring: #85601f;
+  --brass: #85601f;
+  --gain: #13795a;
+  --loss: #c0392f;
+  --warn: #a8580c;
+  --chart-1: #85601f;
+  --chart-2: #3f6fa8;
+  --chart-3: #13795a;
+  --chart-4: #7b5cb8;
+  --chart-5: #7d889c;
+  --sidebar: #e8ecf2;
+  --sidebar-foreground: #111b2e;
+  --sidebar-primary: #85601f;
+  --sidebar-primary-foreground: #fffaf0;
+  --sidebar-accent: #dbe1ea;
+  --sidebar-accent-foreground: #111b2e;
+  --sidebar-border: #d5dbe5;
+  --sidebar-ring: #85601f;
+}
+
+/* Dark (default): ink navy with brass. */
+.dark {
+  --background: #0d1524;
+  --foreground: #e7eaf0;
+  --card: #131d30;
+  --card-foreground: #e7eaf0;
+  --popover: #172238;
+  --popover-foreground: #e7eaf0;
+  --primary: #d8b26e;
+  --primary-foreground: #1b1407;
+  --secondary: #1b2740;
+  --secondary-foreground: #e7eaf0;
+  --muted: #1b2740;
+  --muted-foreground: #8d98ad;
+  --accent: #1f2c47;
+  --accent-foreground: #e7eaf0;
+  --destructive: #ef837d;
+  --border: #243149;
+  --input: #2c3a55;
+  --ring: #d8b26e;
+  --brass: #d8b26e;
+  --gain: #6fc7a3;
+  --loss: #ef837d;
+  --warn: #f2a25c;
+  --chart-1: #d8b26e;
+  --chart-2: #7aa7d9;
+  --chart-3: #6fc7a3;
+  --chart-4: #b49ae0;
+  --chart-5: #8d98ad;
+  --sidebar: #0a111e;
+  --sidebar-foreground: #e7eaf0;
+  --sidebar-primary: #d8b26e;
+  --sidebar-primary-foreground: #1b1407;
+  --sidebar-accent: #16213a;
+  --sidebar-accent-foreground: #e7eaf0;
+  --sidebar-border: #1c273d;
+  --sidebar-ring: #d8b26e;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+  h1, h2, h3 {
+    @apply font-heading;
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+}
