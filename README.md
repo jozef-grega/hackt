@@ -38,8 +38,9 @@ cd ..
 pwsh ./start.ps1
 ```
 
-If the built web page (`frontend/dist`) is missing, `start.ps1` runs `npm ci` and the build for you first,
-which takes a minute.
+If the built web page (`frontend/dist`) is missing, or older than any file in `frontend/src`,
+`frontend/index.html`, `frontend/package.json` or the Vite config, `start.ps1` runs `npm ci` and the build
+for you first, which takes a minute.
 
 Then open <http://127.0.0.1:8000> in your browser. Press Ctrl+C in the window to stop it.
 
@@ -47,7 +48,25 @@ Then open <http://127.0.0.1:8000> in your browser. Press Ctrl+C in the window to
 This can take several minutes. The page may look empty until it finishes; the "Data as of" badge and the
 data-source status on the Dashboard show what has arrived. Later starts are quick.
 
-The app only listens on your own computer (127.0.0.1). Other devices on your network cannot reach it.
+The app only listens on your own computer (127.0.0.1). Other devices on your network cannot reach it, and
+it only answers requests addressed to `127.0.0.1` or `localhost`.
+
+### When data is refreshed
+
+- **Daily full update** at 22:30 (Europe/Bratislava), Monday to Friday: exchange rates, prices, fundamentals
+  (on Mondays), then the detectors and notifications.
+- **Intraday check** every 30 minutes, 15:30 to 22:00 on weekdays, for your watchlist and open
+  opportunity positions.
+- **Missed update:** if the PC was off or asleep at 22:30, the update runs as soon as the app starts again.
+- **Now:** the **Refresh data now** button in the Dashboard's data-source panel runs the full update in the
+  background (one at a time).
+
+The schedule is fixed; Settings shows it but does not change it.
+
+**Backtests** (the "how each detector has done" table) are computed by the background worker, never while a
+page loads: after the first data download, weekly on Sunday, and within about 10 minutes after you change a
+detector threshold in Settings (the old results are discarded then). Until then the table says
+"Backtest not computed yet".
 
 ## Start automatically when you log in
 
@@ -63,6 +82,10 @@ This creates a Windows Scheduled Task called "InvestmentAdvisor" that runs the a
 The app can notify you on the PC (a Windows pop-up) and on your phone. Alerts are limited on purpose:
 only high-scoring ones, at most 3 a day by default, and none during quiet hours (22:00 to 07:30).
 All of this can be changed in **Settings**.
+
+Ideas found by the 22:30 update fall inside the quiet hours, so they are sent at 07:35 the next morning
+(and by any later check), best score first, within the daily limit. An idea is tried for up to 48 hours and
+at most 3 failed attempts; after that it stays in the Ideas page without a notification.
 
 ### Phone (ntfy)
 
@@ -105,6 +128,10 @@ next to it, if present) to a safe place such as a USB drive or encrypted cloud f
 file back in `data/` while the app is stopped. Your trades are the only data you cannot download again,
 so back up after you record trades.
 
+The database has no automatic migrations. If a future version of the app changes its tables, either delete
+`data/advisor.db` (after exporting or noting your trades) so it is created afresh, or migrate it by hand.
+The current file matches this version.
+
 ## Slovak tax note
 
 The Portfolio page shows tax **estimates** based on the rules the app knows (19% / 25% bands, the one-year
@@ -141,9 +168,11 @@ Rough running cost, depending on how many alerts you get:
 
 - **The Dashboard says a data source failed or data is old.** The app shows this on purpose instead of
   hiding it. Free sources are unofficial: Yahoo Finance in particular sometimes blocks or rate-limits
-  requests, and a ticker can change or disappear. The app retries and falls back to Stooq, and the
-  daily update runs again on its own. If one instrument keeps failing, its Yahoo symbol may be wrong;
-  check it on the instrument page.
+  requests, and a ticker can change or disappear. The app retries, and falls back to Stooq for US
+  listings (e.g. `AAPL`) and Xetra listings (`.DE`, e.g. `VWCE.DE`); other venues, such as Amsterdam
+  (`.AS`) or London, have no fallback. The daily update runs again on its own. If one instrument keeps
+  failing, its Yahoo symbol may be wrong; check it on the instrument page (an instrument whose last price
+  is over a week old is marked "Stale price" in Explore, and the deposit plan warns about it).
 - **The page is empty right after the first start.** The first download is still running. Wait a few
   minutes and refresh.
 - **`start.ps1` says the venv is missing.** Run the first-time setup above.
