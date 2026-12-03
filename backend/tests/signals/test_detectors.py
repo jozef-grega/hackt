@@ -15,7 +15,7 @@ GOOD = {"revenue_growth_yoy": 0.1, "operating_margin": 0.2, "free_cash_flow": 5.
 
 def inst(type_="stock", xtb=True):
     return Instrument(id=7, symbol="TST", yahoo_symbol="TST", name="Test", exchange="X", currency="EUR",
-                      type=type_, xtb_available=xtb)
+                      type=type_, xtb_available=xtb, ucits=(type_ == "etf"))
 
 
 def frame(close, volume=None):
@@ -221,3 +221,9 @@ def test_drift_never_suggests_sell():
     assert len(res) == 2
     for r in res:
         assert all("sell" not in s.lower() for s in r.reasons)
+
+
+def test_non_ucits_etf_never_signals():
+    c = ctx(frame(dipped(500, 100)), type_="etf")
+    c.instrument.ucits = False
+    assert REGISTRY["quality_dip"].evaluate(c) is None

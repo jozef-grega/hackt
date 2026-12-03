@@ -241,6 +241,9 @@ def test_trade_oversell_returns_422(client, factory):
 
 def test_fx_missing_returns_422(client, factory):
     iid = _vwce(factory)
+    with factory() as s:
+        s.get(Instrument, iid).currency = "USD"
+        s.commit()
     r = client.post("/api/trades", json={
         "date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 1,
         "currency": "USD"})
@@ -359,3 +362,95 @@ def test_list_trades_filters(client, factory):
     assert [r["instrument"]["id"] for r in client.get("/api/trades", params={"instrument_id": other}).json()] == [other]
     assert [r["date"] for r in client.get("/api/trades", params={"year": 2020}).json()] == ["2020-05-01"]
     assert client.get("/api/trades", params={"year": 2019}).json() == []
+
+
+def _signal(factory, iid, **kw):
+    with factory() as s:
+        s.add(SignalEvent(detector="quality_dip", instrument_id=iid, date=TODAY, score=80, payload={}, **kw))
+        s.commit()
+
+
+def test_signals_hide_instruments_not_available_at_xtb(client, factory):
+    iid = _vwce(factory)
+    _signal(factory, iid)
+    _signal(factory, None)
+    assert len(client.get("/api/signals").json()) == 2
+    client.patch(f"/api/instruments/{iid}", json={"xtb_available": False})
+    assert [r["instrument"] for r in client.get("/api/signals").json()] == [None]
+    assert [r["instrument"] for r in client.get("/api/dashboard").json()["top_ideas"]] == [None]
+
+
+def test_patch_cannot_make_non_ucits_etf_available(client, factory):
+    iid = _vwce(factory)
+    client.patch(f"/api/instruments/{iid}", json={"xtb_available": False})
+    assert client.patch(f"/api/instruments/{iid}", json={"ucits": False}).status_code == 200
+    r = client.patch(f"/api/instruments/{iid}", json={"xtb_available": True})
+    assert r.status_code == 422 and "UCITS" in r.json()["detail"]
+    # fixing both at once is fine; failed attempt changed nothing
+    assert client.get(f"/api/instruments/{iid}").json()["xtb_available"] is False
+    assert client.patch(f"/api/instruments/{iid}", json={"ucits": True, "xtb_available": True}).status_code == 200
+
+
+def test_patch_ucits_false_on_available_etf_is_422(client, factory):
+    iid = _vwce(factory)
+    assert client.patch(f"/api/instruments/{iid}", json={"ucits": False}).status_code == 422
+
+
+def test_added_etf_is_not_suggestable(client):
+    app.dependency_overrides[get_symbol_info] = lambda: (
+        lambda sym: {"quoteType": "ETF", "currency": "USD"})
+    d = client.post("/api/instruments", json={"yahoo_symbol": "SPY"}).json()
+    assert d["type"] == "etf" and d["ucits"] is False and d["xtb_available"] is False
+
+
+@pytest.mark.parametrize("key,value", [
+    ("allocation_balanced", {"world": 10}),
+    ("allocation_balanced", {"world": 50, "nasdaq100": 30, "tech": 10}),
+    ("allocation_balanced", {"world": 110, "nasdaq100": -10, "tech": 0}),
+    ("notify_quiet_start", "garbage"),
+    ("notify_quiet_end", "25:00"),
+    ("tz", "Mars/Base"),
+    ("notify_max_per_day", -1),
+    ("notify_max_per_day", 1.5),
+    ("intraday_interval_minutes", 0),
+    ("rsi_period", 0),
+    ("tax_rate_low", 19),
+    ("opportunity_cap_pct", 150),
+    ("notify_detectors", {"quality_dip": "yes"}),
+    ("notify_detectors", {"made_up": True}),
+])
+def test_settings_per_key_validation_rejects(client, key, value):
+    assert client.put("/api/settings", json={key: value}).status_code == 422
+
+
+def test_settings_per_key_validation_accepts(client):
+    r = client.put("/api/settings", json={
+        "min_order_eur": 25.5, "notify_quiet_start": "22:30", "tz": "Europe/Prague",
+        "allocation_growth": {"world": 40.5, "nasdaq100": 34.5, "tech": 25},
+        "notify_detectors": {"quality_dip": False}, "tax_rate_low": 0.2, "notify_max_per_day": 0})
+    assert r.status_code == 200 and r.json()["min_order_eur"] == 25.5
+
+
+def test_trade_bucket_tag_and_currency_validation(client, factory):
+    iid = _vwce(factory)
+    assert _buy(client, iid, bucket_tag="speculation").status_code == 422
+    r = client.post("/api/trades", json={
+        "date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 1,
+        "currency": "USD"})
+    assert r.status_code == 422 and "EUR" in r.json()["detail"]
+    r = client.post("/api/trades", json={
+        "date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 1,
+        "currency": "eur"})
+    assert r.status_code == 201 and r.json()["currency"] == "EUR"
+
+
+def test_trade_currency_gbp_minor_spellings_equivalent(client, factory):
+    with factory() as s:
+        inst = s.query(Instrument).filter_by(symbol="SXR8.DE").one()
+        inst.currency, inst.quote_unit = "GBp", "minor"
+        s.commit()
+        iid = inst.id
+    base = {"date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 100}
+    r = client.post("/api/trades", json={**base, "currency": "GBX"})
+    assert r.status_code == 201 and r.json()["currency"] == "GBp"
+    assert client.post("/api/trades", json={**base, "currency": "GBP"}).status_code == 422

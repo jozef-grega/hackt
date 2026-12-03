@@ -29,8 +29,9 @@ def _price_series(prices: pd.DataFrame) -> pd.Series:
 
 def _usable(ctx: InstrumentContext) -> pd.Series | None:
     """Price series, or None when the instrument is excluded or history is too short."""
-    if not ctx.instrument.xtb_available:
-        return None
+    inst = ctx.instrument
+    if not inst.xtb_available or (inst.type == "etf" and not inst.ucits):
+        return None  # never suggest unavailable or non-UCITS ETFs
     s = _price_series(ctx.prices)
     return s if len(s) >= MIN_ROWS else None
 

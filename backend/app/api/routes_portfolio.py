@@ -8,11 +8,15 @@ from app.api.schemas import (DepositIn, DepositPlanOut, HoldingOut, InstrumentRe
                              TradeDetail, TradeOut)
 from app.api.deps import get_session
 from app.models import Instrument, Trade
-from app.portfolio.lots import TradeIn, add_trade, build_lots, holdings, tax_free_date
+from app.portfolio.lots import TradeIn, add_trade, delete_trade, holdings, tax_free_date
 from app.portfolio.splitter import plan_deposit_for
 from app.portfolio.tax import year_summary
 
 router = APIRouter()
+
+
+def _canon(currency: str) -> str:
+    return "GBX" if currency in ("GBp", "GBX") else currency
 
 
 @router.post("/deposit-plan", response_model=DepositPlanOut)
@@ -57,21 +61,23 @@ def list_trades(instrument_id: int | None = None, year: int | None = None,
 
 @router.post("/trades", response_model=TradeOut, status_code=201)
 def post_trade(body: TradeIn, session: Session = Depends(get_session)):
-    if session.get(Instrument, body.instrument_id) is None:
+    inst = session.get(Instrument, body.instrument_id)
+    if inst is None:
         raise HTTPException(404, "instrument not found")
+    if body.currency not in ("GBp", "GBX"):
+        body.currency = body.currency.upper()
+    if _canon(body.currency) != _canon(inst.currency):
+        raise HTTPException(
+            422, f"trade currency {body.currency} does not match {inst.symbol}'s listing currency "
+                 f"{inst.currency}")
+    body.currency = inst.currency  # keep the instrument's spelling (GBp vs GBX)
     return add_trade(session, body)  # OversellError -> 422 via app handler
 
 
 @router.delete("/trades/{trade_id}", status_code=204)
-def delete_trade(trade_id: int, session: Session = Depends(get_session)):
-    trade = session.get(Trade, trade_id)
-    if trade is None:
+def remove_trade(trade_id: int, session: Session = Depends(get_session)):
+    if not delete_trade(session, trade_id):  # OversellError -> 422 via app handler, trade kept
         raise HTTPException(404, "trade not found")
-    remaining = list(session.scalars(
-        select(Trade).where(Trade.instrument_id == trade.instrument_id, Trade.id != trade_id)))
-    build_lots(remaining, lambda amount, currency, on: amount)  # raises OversellError -> 422, trade kept
-    session.delete(trade)
-    session.commit()
     return Response(status_code=204)
 
 

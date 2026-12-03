@@ -1,3 +1,7 @@
+import math
+import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,16 +32,65 @@ def effective_settings(session: Session) -> dict:
     return out
 
 
-def _type_ok(value: object, default: object) -> bool:
+_ALLOC_KEYS = {"world", "nasdaq100", "tech"}
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+_TIME_KEYS = {"notify_quiet_start", "notify_quiet_end", "daily_update_time", "intraday_start", "intraday_end"}
+_INT_KEYS = {"rsi_period", "breakout_volume_avg_days", "notify_max_per_day", "intraday_interval_minutes",
+             "alert_cooldown_days", "tax_free_approaching_days"}
+_POSITIVE = {"rsi_period", "breakout_volume_avg_days", "intraday_interval_minutes", "min_order_eur",
+             "breakout_volume_multiple"}
+_RATES = {"tax_rate_low", "tax_rate_high", "tax_health_levy_rate"}
+_PERCENTS = {"opportunity_cap_cautious", "opportunity_cap_balanced", "opportunity_cap_growth",
+             "opportunity_cap_pct", "quality_dip_drawdown_pct", "valuation_low_percentile", "rsi_oversold",
+             "notify_min_score", "drift_threshold_pp", "deposit_cheapness_margin"}
+
+
+def _is_num(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def validate_setting(key: str, value: object) -> str | None:
+    """Return an error message, or None when the value is acceptable for this key."""
+    default = EDITABLE_EXTRA[key] if key in EDITABLE_EXTRA else DEFAULTS[key]
+    if key.startswith("allocation_"):
+        if not isinstance(value, dict) or set(value) != _ALLOC_KEYS:
+            return f"{key} must have exactly the keys {', '.join(sorted(_ALLOC_KEYS))}"
+        if not all(_is_num(v) and v >= 0 for v in value.values()):
+            return f"{key} values must be non-negative numbers"
+        if abs(sum(value.values()) - 100) > 0.01:
+            return f"{key} must sum to 100"
+        return None
+    if key == "notify_detectors":
+        known = set(default)
+        if (not isinstance(value, dict) or not set(value) <= known
+                or not all(isinstance(v, bool) for v in value.values())):
+            return f"{key} must map detector keys ({', '.join(sorted(known))}) to true/false"
+        return None
+    if key == "tz":
+        try:
+            ZoneInfo(value)  # type: ignore[arg-type]
+        except (ZoneInfoNotFoundError, ValueError, TypeError, KeyError):
+            return "tz must be a valid IANA time zone, e.g. Europe/Bratislava"
+        return None
+    if key in _TIME_KEYS:
+        return None if isinstance(value, str) and _HHMM.match(value) else f"{key} must be HH:MM"
     if default is None:
-        return value is None or isinstance(value, str)
+        return None if value is None or isinstance(value, str) else f"{key} must be text or null"
     if isinstance(default, bool):
-        return isinstance(value, bool)
+        return None if isinstance(value, bool) else f"{key} must be true or false"
     if isinstance(default, (int, float)):
-        if isinstance(value, bool):
-            return False
-        return isinstance(value, (int, float)) if isinstance(default, float) else isinstance(value, int)
-    return isinstance(value, type(default))
+        if not _is_num(value):
+            return f"{key} must be a number"
+        if key in _INT_KEYS and not float(value).is_integer():
+            return f"{key} must be a whole number"
+        if value < 0 or (key in _POSITIVE and value <= 0):
+            return f"{key} must be {'greater than' if key in _POSITIVE else 'at least'} 0"
+        if key in _RATES and value > 1:
+            return f"{key} must be between 0 and 1"
+        if key in _PERCENTS and value > 100:
+            return f"{key} must be between 0 and 100"
+        return None
+    return None if isinstance(value, type(default)) else f"{key} has the wrong type"
 
 
 @router.get("/settings")
@@ -51,9 +104,9 @@ def put_settings(body: dict, session: Session = Depends(get_session)) -> dict:
     unknown = sorted(k for k in body if k not in allowed)
     if unknown:
         raise HTTPException(422, f"unknown setting key(s): {', '.join(unknown)}")
-    bad = sorted(k for k, v in body.items() if not _type_ok(v, allowed[k]))
-    if bad:
-        raise HTTPException(422, f"wrong value type for: {', '.join(bad)}")
+    errors = [e for k, v in body.items() if (e := validate_setting(k, v))]
+    if errors:
+        raise HTTPException(422, "; ".join(errors))
     for key, value in body.items():
         set_setting(session, key, value)
     session.commit()

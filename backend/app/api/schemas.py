@@ -114,6 +114,7 @@ class InstrumentDetail(BaseModel):
 
 class InstrumentPatch(BaseModel):
     xtb_available: bool | None = None
+    ucits: bool | None = None
     on_watchlist: bool | None = None
     theme: str | None = None
     tags: list[str] | None = None

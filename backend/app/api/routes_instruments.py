@@ -160,10 +160,18 @@ def get_prices(instrument_id: int, range: Literal["1M", "6M", "1Y", "5Y", "MAX"]
 @router.patch("/instruments/{instrument_id}", response_model=InstrumentDetail)
 def patch_instrument(instrument_id: int, body: InstrumentPatch, session: Session = Depends(get_session)):
     inst = _get_or_404(session, instrument_id)
+    changes = {}
     for field in body.model_fields_set:
         value = getattr(body, field)
-        if field in ("xtb_available", "on_watchlist", "tags") and value is None:
+        if field in ("xtb_available", "ucits", "on_watchlist", "tags") and value is None:
             continue  # non-nullable columns: null means "leave unchanged"
+        changes[field] = value
+    ucits = changes.get("ucits", inst.ucits)
+    xtb = changes.get("xtb_available", inst.xtb_available)
+    if inst.type == "etf" and not ucits and xtb:
+        raise HTTPException(422, "a non-UCITS ETF cannot be marked available at XTB; "
+                                 "verify and set ucits first, or leave it unavailable")
+    for field, value in changes.items():
         setattr(inst, field, value)
     session.commit()
     return _detail(session, inst)

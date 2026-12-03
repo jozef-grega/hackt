@@ -12,6 +12,12 @@ from app.signals.detectors import REGISTRY
 router = APIRouter()
 
 
+def only_suggestable(query):
+    """Drop events of instruments that are no longer available at XTB; portfolio-level events stay."""
+    return query.outerjoin(Instrument, Instrument.id == SignalEvent.instrument_id).where(
+        SignalEvent.instrument_id.is_(None) | Instrument.xtb_available.is_(True))
+
+
 def signal_out(session: Session, event: SignalEvent) -> SignalOut:
     inst = session.get(Instrument, event.instrument_id) if event.instrument_id else None
     return SignalOut(
@@ -24,7 +30,8 @@ def signal_out(session: Session, event: SignalEvent) -> SignalOut:
 
 @router.get("/signals", response_model=list[SignalOut])
 def list_signals(status: str | None = None, limit: int = 200, session: Session = Depends(get_session)):
-    q = select(SignalEvent).order_by(SignalEvent.date.desc(), SignalEvent.id.desc()).limit(limit)
+    q = only_suggestable(select(SignalEvent)).order_by(
+        SignalEvent.date.desc(), SignalEvent.id.desc()).limit(limit)
     if status:
         q = q.where(SignalEvent.status == status)
     return [signal_out(session, e) for e in session.scalars(q)]

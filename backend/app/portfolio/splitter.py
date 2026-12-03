@@ -194,7 +194,7 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
         cands: list[Candidate] = []
         for iid in sorted(members[b.id]):
             inst = session.get(Instrument, iid)
-            if inst is None or not inst.xtb_available:
+            if inst is None or not inst.xtb_available or (inst.type == "etf" and not inst.ucits):
                 continue
             score, last = _cheapness(session, iid)
             if last is not None and (newest is None or last > newest):

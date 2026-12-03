@@ -26,7 +26,7 @@ class TradeIn(BaseModel):
     price: float = Field(ge=0)
     fees: float = Field(default=0.0, ge=0)
     currency: str
-    bucket_tag: str = "core"
+    bucket_tag: Literal["core", "opportunity"] = "core"
     signal_event_id: int | None = None
     target_price: float | None = None
     stop_price: float | None = None
@@ -162,3 +162,17 @@ def add_trade(session: Session, payload: TradeIn) -> Trade:
     session.add(trade)
     session.commit()
     return trade
+
+
+def delete_trade(session: Session, trade_id: int) -> bool:
+    """Delete a trade unless that would orphan a later sell (raises OversellError, trade kept).
+    Returns False when the trade does not exist."""
+    trade = session.get(Trade, trade_id)
+    if trade is None:
+        return False
+    remaining = list(session.scalars(
+        select(Trade).where(Trade.instrument_id == trade.instrument_id, Trade.id != trade_id)))
+    build_lots(remaining, lambda amount, currency, on: amount)  # quantity-only; FX is a no-op
+    session.delete(trade)
+    session.commit()
+    return True

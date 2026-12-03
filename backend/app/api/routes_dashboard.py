@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_session
 from app.api.routes_settings import effective_settings
-from app.api.routes_signals import signal_out
+from app.api.routes_signals import only_suggestable, signal_out
 from app.api.schemas import AllocationRow, DashboardOut, PortfolioSummary, SourceOut
 from app.models import PriceDaily, SignalEvent, SourceStatus
 from app.portfolio.lots import holdings
@@ -46,7 +46,7 @@ def _portfolio_summary(session: Session) -> PortfolioSummary:
 @router.get("/dashboard", response_model=DashboardOut)
 def dashboard(session: Session = Depends(get_session)):
     ideas = session.scalars(
-        select(SignalEvent).where(SignalEvent.status == "new")
+        only_suggestable(select(SignalEvent)).where(SignalEvent.status == "new")
         .order_by(SignalEvent.score.desc(), SignalEvent.date.desc()).limit(TOP_IDEAS))
     return DashboardOut(
         portfolio=_portfolio_summary(session),

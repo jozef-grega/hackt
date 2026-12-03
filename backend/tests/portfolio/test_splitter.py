@@ -86,7 +86,7 @@ def session():
 
 def _inst(s, id, sym, **kw):
     s.add(Instrument(id=id, symbol=sym, yahoo_symbol=sym, name=sym, exchange="X", currency="EUR",
-                     type="etf", **kw))
+                     type="etf", **{"ucits": True, **kw}))
     s.flush()
 
 
@@ -135,3 +135,13 @@ def test_unavailable_alternative_never_chosen_even_if_much_cheaper(session):
     assert _cheapness(session, 2)[0] - _cheapness(session, 1)[0] >= 15  # would win if it were a candidate
     plan = plan_deposit_for(session, 500)
     assert plan.lines[0].symbol == "VWCE" and "EUNL" not in plan.lines[0].reason
+
+
+def test_non_ucits_etf_never_a_candidate(session):
+    _inst(session, 1, "VWCE")
+    _inst(session, 2, "SPY", ucits=False)
+    session.add(Bucket(id=1, key="world", name="World", target_pct=100, preferred_instrument_id=2))
+    session.add(BucketMember(bucket_id=1, instrument_id=1))
+    session.commit()
+    plan = plan_deposit_for(session, 500)
+    assert plan.lines[0].symbol == "VWCE"
