@@ -57,7 +57,7 @@ def test_wait_benefit_days():
 
 def test_year_summary():
     s = init_db("sqlite://")()
-    s.add(Instrument(id=1, symbol="X", yahoo_symbol="X", exchange="X", name="X", currency="EUR"))
+    s.add(Instrument(id=1, symbol="X", yahoo_symbol="X", exchange="X", name="X", currency="EUR", type="stock"))
     s.add_all([
         Trade(id=1, date=date(2024, 1, 1), instrument_id=1, side="buy", qty=10, price=100, fees=0, currency="EUR", bucket_tag="core"),
         Trade(id=2, date=date(2025, 6, 1), instrument_id=1, side="buy", qty=10, price=100, fees=0, currency="EUR", bucket_tag="core"),
