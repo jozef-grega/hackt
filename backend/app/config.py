@@ -44,6 +44,7 @@ DEFAULTS: dict[str, object] = {
     "tax_long_term_exemption_cap_eur": 500000,
     "tax_health_levy_enabled": False,
     "tax_health_levy_rate": 0.15,
+    "tax_other_income_eur": 0,
     # refresh schedule
     "daily_update_time": "22:30",
     "daily_update_days": "mon-fri",
