@@ -75,8 +75,9 @@ def test_negative_ytd_does_not_enlarge_exemption():
 
 
 def test_negative_long_term_ytd_does_not_enlarge_cap():
-    e = estimate_sale_tax(2000, BUY, date(2026, 1, 2), 0, 0, P, ytd_long_term_gains_eur=-100)
-    assert e.exempt and e.tax_eur == 0
+    # clamped: room 500,000, excess 1,000, taxable 500 -> 95.00 (unclamped would give 76.00)
+    e = estimate_sale_tax(501_000, BUY, date(2026, 1, 2), 0, 0, P, ytd_long_term_gains_eur=-100)
+    assert not e.exempt and e.tax_eur == 95.00
 
 
 def test_prior_ytd_taxable_stacks_on_bracket_base():
