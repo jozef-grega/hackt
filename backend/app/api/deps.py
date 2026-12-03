@@ -1,0 +1,34 @@
+from collections.abc import Callable, Iterator
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.data.sources import PriceSource, YahooPriceSource
+from app.db import init_db
+
+_factory: sessionmaker | None = None
+
+
+def get_session() -> Iterator[Session]:
+    global _factory
+    if _factory is None:
+        _factory = init_db()
+    with _factory() as session:
+        yield session
+
+
+def get_price_source() -> PriceSource:
+    return YahooPriceSource()
+
+
+def _yahoo_info(symbol: str) -> dict:
+    try:
+        import yfinance as yf
+
+        return dict(yf.Ticker(symbol).info or {})
+    except Exception:
+        return {}
+
+
+def get_symbol_info() -> Callable[[str], dict]:
+    """Best-effort metadata lookup (quoteType, names, currency); {} when unavailable."""
+    return _yahoo_info

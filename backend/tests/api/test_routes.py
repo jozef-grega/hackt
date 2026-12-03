@@ -1,0 +1,340 @@
+from datetime import date, datetime, timedelta
+
+import pandas as pd
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.deps import get_price_source, get_session, get_symbol_info
+from app.api.main import app, mount_spa
+from app.data.sources import SourceError
+from app.db import init_db
+from app.models import (FundamentalSnapshot, Instrument, PriceDaily, SignalEvent, SourceStatus,
+                        Trade)
+from app.seed.loader import apply_risk_profile, seed_universe
+
+TODAY = date.today()
+
+
+class FakeSource:
+    name = "yahoo"
+
+    def __init__(self, df=None, error=False):
+        self.df, self.error = df, error
+
+    def symbol_for(self, instrument):
+        return instrument.yahoo_symbol
+
+    def fetch_daily(self, symbol, start):
+        if self.error:
+            raise SourceError("yahoo: boom")
+        if self.df is None:
+            return pd.DataFrame(columns=["date", "open", "high", "low", "close", "adj_close", "volume"])
+        return self.df
+
+
+def _frame(n=30):
+    days = [TODAY - timedelta(days=n - i) for i in range(n)]
+    px = [100.0 + i for i in range(n)]
+    return pd.DataFrame({"date": days, "open": px, "high": px, "low": px, "close": px,
+                         "adj_close": px, "volume": [1000.0] * n})
+
+
+@pytest.fixture
+def factory():
+    f = init_db("sqlite://")
+    with f() as s:
+        seed_universe(s)
+        apply_risk_profile(s, "balanced")
+        inst = s.query(Instrument).filter_by(symbol="VWCE.DE").one()
+        for i in range(300):
+            px = 100.0 + i * 0.1
+            s.add(PriceDaily(instrument_id=inst.id, date=TODAY - timedelta(days=300 - i),
+                             open=px, high=px, low=px, close=px, adj_close=px, volume=1000.0))
+        s.commit()
+    return f
+
+
+@pytest.fixture
+def client(factory):
+    def _session():
+        with factory() as s:
+            yield s
+
+    app.dependency_overrides[get_session] = _session
+    app.dependency_overrides[get_price_source] = lambda: FakeSource(_frame())
+    app.dependency_overrides[get_symbol_info] = lambda: (lambda sym: {})
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def _vwce(factory):
+    with factory() as s:
+        return s.query(Instrument).filter_by(symbol="VWCE.DE").one().id
+
+
+def _buy(client, iid, qty=10, price=100.0, d=None, **kw):
+    return client.post("/api/trades", json={
+        "date": (d or TODAY - timedelta(days=10)).isoformat(), "instrument_id": iid, "side": "buy",
+        "qty": qty, "price": price, "currency": "EUR", **kw})
+
+
+def _sell(client, iid, qty, price=1.0, d=None):
+    return client.post("/api/trades", json={
+        "date": (d or TODAY).isoformat(), "instrument_id": iid, "side": "sell", "qty": qty,
+        "price": price, "currency": "EUR"})
+
+
+def test_dashboard_happy_path(client, factory):
+    iid = _vwce(factory)
+    assert _buy(client, iid).status_code == 201
+    with factory() as s:
+        s.add(SignalEvent(detector="quality_dip", instrument_id=iid, date=TODAY, score=80, payload={}))
+        s.commit()
+    body = client.get("/api/dashboard").json()
+    p = body["portfolio"]
+    assert p["cost_eur"] == pytest.approx(1000.0)
+    assert p["value_eur"] == pytest.approx(10 * (100.0 + 299 * 0.1))
+    assert p["opportunity_cap_pct"] == 20 and p["cap_exceeded"] is False
+    assert {a["bucket_key"] for a in p["allocation"]} == {"world", "nasdaq100", "tech"}
+    assert body["top_ideas"][0]["label"] == "Quality dip"
+    assert body["top_ideas"][0]["instrument"]["symbol"] == "VWCE.DE"
+    assert body["data_as_of"] == (TODAY - timedelta(days=1)).isoformat()
+
+
+def test_dashboard_reports_failed_source(client, factory):
+    with factory() as s:
+        s.add(SourceStatus(source="yahoo", last_failure=datetime(2026, 12, 1), last_error="boom"))
+        s.add(SourceStatus(source="job:daily", last_success=datetime(2026, 12, 1)))
+        s.commit()
+    src = {x["source"]: x for x in client.get("/api/dashboard").json()["sources"]}
+    assert src["yahoo"]["last_error"] == "boom" and src["yahoo"]["last_failure"] is not None
+    assert "job:daily" in src
+
+
+def test_dashboard_cap_exceeded(client, factory):
+    iid = _vwce(factory)
+    assert _buy(client, iid, bucket_tag="opportunity").status_code == 201
+    p = client.get("/api/dashboard").json()["portfolio"]
+    assert p["opportunity_pct"] == pytest.approx(100.0) and p["cap_exceeded"] is True
+
+
+def test_deposit_plan(client):
+    r = client.post("/api/deposit-plan", json={"amount_eur": 500})
+    assert r.status_code == 200
+    body = r.json()
+    assert sum(line["amount_eur"] for line in body["lines"]) == pytest.approx(500)
+    assert client.post("/api/deposit-plan", json={"amount_eur": 0}).status_code == 422
+
+
+def test_instruments_list_filters_and_detail(client, factory):
+    iid = _vwce(factory)
+    with factory() as s:
+        s.add(FundamentalSnapshot(instrument_id=iid, as_of=TODAY, metrics={"pe_ttm": 20}))
+        s.commit()
+    rows = client.get("/api/instruments", params={"q": "vwce"}).json()
+    assert [r["symbol"] for r in rows] == ["VWCE.DE"]
+    assert rows[0]["latest_price"] == pytest.approx(100.0 + 299 * 0.1)
+    assert rows[0]["return_1y"] is not None and rows[0]["cheapness"] is not None
+    assert all(r["type"] == "stock" for r in client.get("/api/instruments", params={"type": "stock"}).json())
+    assert client.get("/api/instruments", params={"min_score": 50}).json() == []
+    d = client.get(f"/api/instruments/{iid}").json()
+    assert d["symbol"] == "VWCE.DE" and d["fundamentals"]["pe_ttm"] == 20
+    assert "components" in d["cheapness"]
+    assert client.get("/api/instruments/99999").status_code == 404
+
+
+def test_prices_ranges_and_indicators(client, factory):
+    iid = _vwce(factory)
+    r = client.get(f"/api/instruments/{iid}/prices", params={"range": "1M"}).json()
+    assert len(r) == 21
+    assert r[0]["sma200"] is not None and r[0]["sma50"] is not None  # computed on full history
+    assert r[0]["rsi14"] is not None
+    assert len(client.get(f"/api/instruments/{iid}/prices", params={"range": "MAX"}).json()) == 300
+    assert client.get(f"/api/instruments/{iid}/prices", params={"range": "bogus"}).status_code == 422
+    nodata = next(i["id"] for i in client.get("/api/instruments").json() if i["id"] != iid)
+    assert client.get(f"/api/instruments/{nodata}/prices").json() == []
+
+
+def test_prices_nan_becomes_null(client, factory):
+    with factory() as s:
+        inst = s.query(Instrument).filter_by(symbol="SXR8.DE").one()
+        for i in range(10):
+            s.add(PriceDaily(instrument_id=inst.id, date=TODAY - timedelta(days=10 - i),
+                             close=100.0 + i, volume=None))
+        s.commit()
+        iid = inst.id
+    r = client.get(f"/api/instruments/{iid}/prices", params={"range": "MAX"}).json()
+    assert len(r) == 10 and r[0]["sma200"] is None and r[0]["volume"] is None
+
+
+def test_patch_instrument(client, factory):
+    iid = _vwce(factory)
+    r = client.patch(f"/api/instruments/{iid}", json={"on_watchlist": True, "theme": "x", "tags": ["a"]})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["on_watchlist"] is True and d["theme"] == "x" and d["tags"] == ["a"]
+    assert client.patch(f"/api/instruments/{iid}", json={"theme": None}).json()["theme"] is None
+
+
+def test_add_instrument(client, factory):
+    app.dependency_overrides[get_symbol_info] = lambda: (
+        lambda sym: {"quoteType": "ETF", "shortName": "Test ETF", "currency": "EUR", "exchange": "GER"})
+    r = client.post("/api/instruments", json={"yahoo_symbol": "TEST.DE"})
+    assert r.status_code == 201
+    d = r.json()
+    assert d["type"] == "etf" and d["ucits"] is False and d["xtb_available"] is False
+    with factory() as s:
+        n = s.query(PriceDaily).filter_by(instrument_id=d["id"]).count()
+    assert n == 30
+    assert client.post("/api/instruments", json={"yahoo_symbol": "TEST.DE"}).status_code == 409
+
+
+def test_add_instrument_without_data_is_422(client):
+    app.dependency_overrides[get_price_source] = lambda: FakeSource(None)
+    assert client.post("/api/instruments", json={"yahoo_symbol": "NOPE", "currency": "EUR"}).status_code == 422
+    app.dependency_overrides[get_price_source] = lambda: FakeSource(error=True)
+    assert client.post("/api/instruments", json={"yahoo_symbol": "NOPE", "currency": "EUR"}).status_code == 422
+
+
+def test_signals_list_patch_backtests(client, factory):
+    iid = _vwce(factory)
+    with factory() as s:
+        s.add(SignalEvent(detector="quality_dip", instrument_id=iid, date=TODAY - timedelta(days=2),
+                          score=70, payload={"a": 1}))
+        s.add(SignalEvent(detector="allocation_drift", instrument_id=None, date=TODAY, score=65, payload={}))
+        s.commit()
+    rows = client.get("/api/signals").json()
+    assert [r["detector"] for r in rows] == ["allocation_drift", "quality_dip"]
+    assert rows[0]["instrument"] is None and rows[0]["label"] == "Allocation drift"
+    sid = rows[1]["id"]
+    assert client.patch(f"/api/signals/{sid}", json={"status": "dismissed"}).json()["status"] == "dismissed"
+    assert [r["detector"] for r in client.get("/api/signals", params={"status": "new"}).json()] == [
+        "allocation_drift"]
+    assert client.patch(f"/api/signals/{sid}", json={"status": "weird"}).status_code == 422
+    assert client.patch("/api/signals/9999", json={"status": "seen"}).status_code == 404
+    bt = client.get("/api/backtests").json()
+    assert {b["detector"] for b in bt} >= {"quality_dip"}
+    assert "hit_rate" in bt[0] and "signals" in bt[0]
+
+
+def test_portfolio_trades_tax(client, factory):
+    iid = _vwce(factory)
+    _buy(client, iid, qty=10, price=100.0, d=TODAY - timedelta(days=400))
+    h = client.get("/api/portfolio").json()[0]
+    assert h["instrument"]["symbol"] == "VWCE.DE" and h["qty"] == 10
+    assert h["lots"][0]["tax_free_date"] is not None
+    assert _sell(client, iid, 4, price=120.0).status_code == 201
+    t = client.get(f"/api/tax/{TODAY.year}").json()
+    assert t["long_term_gains_eur"] == pytest.approx(80.0)
+    assert client.post("/api/trades", json={
+        "date": TODAY.isoformat(), "instrument_id": 99999, "side": "buy", "qty": 1, "price": 1,
+        "currency": "EUR"}).status_code == 404
+
+
+def test_trade_oversell_returns_422(client, factory):
+    iid = _vwce(factory)
+    _buy(client, iid, qty=1)
+    r = _sell(client, iid, 5)
+    assert r.status_code == 422 and "exceeds" in r.json()["detail"]
+
+
+def test_fx_missing_returns_422(client, factory):
+    iid = _vwce(factory)
+    r = client.post("/api/trades", json={
+        "date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 1,
+        "currency": "USD"})
+    assert r.status_code == 201  # write-time validation is quantity-only
+    r = client.get("/api/portfolio")
+    assert r.status_code == 422 and "USD" in r.json()["detail"]
+
+
+def test_delete_trade_and_oversell_guard(client, factory):
+    iid = _vwce(factory)
+    buy_id = _buy(client, iid, qty=10, d=TODAY - timedelta(days=20)).json()["id"]
+    sell_id = _sell(client, iid, 5).json()["id"]
+    r = client.delete(f"/api/trades/{buy_id}")
+    assert r.status_code == 422
+    with factory() as s:
+        assert s.get(Trade, buy_id) is not None
+    assert client.delete(f"/api/trades/{sell_id}").status_code == 204
+    assert client.delete(f"/api/trades/{buy_id}").status_code == 204
+    assert client.delete("/api/trades/9999").status_code == 404
+
+
+def test_settings_get_put(client):
+    s = client.get("/api/settings").json()
+    assert s["min_order_eur"] == 25 and "ntfy_topic" in s
+    r = client.put("/api/settings", json={"min_order_eur": 30, "tax_rate_low": 1, "ntfy_topic": "abc"})
+    assert r.status_code == 200 and r.json()["min_order_eur"] == 30
+    assert client.get("/api/settings").json()["ntfy_topic"] == "abc"
+
+
+def test_settings_rejects_unknown_key(client):
+    r = client.put("/api/settings", json={"min_order_eur": 30, "nonsense": 1})
+    assert r.status_code == 422 and "nonsense" in str(r.json())
+    assert client.get("/api/settings").json()["min_order_eur"] == 25  # nothing applied
+
+
+def test_settings_rejects_wrong_type(client):
+    assert client.put("/api/settings", json={"notify_pc": "yes"}).status_code == 422
+    assert client.put("/api/settings", json={"min_order_eur": True}).status_code == 422
+    assert client.put("/api/settings", json={"notify_detectors": [1]}).status_code == 422
+
+
+def test_buckets_get_put(client):
+    b = client.get("/api/buckets").json()
+    assert {x["key"] for x in b} == {"world", "nasdaq100", "tech"}
+    assert all("alternative_ids" in x for x in b)
+    for x, pct in zip(b, (50, 30, 20)):
+        x["target_pct"] = pct
+    r = client.put("/api/buckets", json=b)
+    assert r.status_code == 200
+    assert {x["key"]: x["target_pct"] for x in r.json()} == {x["key"]: x["target_pct"] for x in b}
+
+
+def test_buckets_must_sum_to_100(client):
+    b = client.get("/api/buckets").json()
+    b[0]["target_pct"] += 5
+    assert client.put("/api/buckets", json=b).status_code == 422
+    b[0]["target_pct"] -= 5
+    b[0]["preferred_instrument_id"] = 99999
+    assert client.put("/api/buckets", json=b).status_code == 422
+
+
+def test_risk_profile(client):
+    r = client.post("/api/settings/risk-profile", json={"profile": "growth"})
+    assert r.status_code == 200
+    assert client.get("/api/settings").json()["opportunity_cap_pct"] == 30
+    assert {x["key"]: x["target_pct"] for x in client.get("/api/buckets").json()}["world"] == 40
+    assert client.post("/api/settings/risk-profile", json={"profile": "wild"}).status_code == 422
+
+
+def test_notify_test(client, monkeypatch):
+    sent = []
+
+    class Ch:
+        key = "pc"
+
+        def send(self, title, body, url):
+            sent.append(title)
+
+    monkeypatch.setattr("app.notify.policy.build_channels", lambda s: [Ch()])
+    assert client.post("/api/notify/test", json={"channel": "pc"}).json() == {"ok": True}
+    assert sent == ["Test notification"]
+    assert client.post("/api/notify/test", json={"channel": "zzz"}).status_code == 422
+
+
+def test_spa_fallback_and_api_404_stays_json(tmp_path):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>spa</html>")
+    (dist / "assets" / "a.js").write_text("x")
+    spa_app = FastAPI()
+    mount_spa(spa_app, dist)
+    c = TestClient(spa_app)
+    assert c.get("/some/route").text == "<html>spa</html>"
+    assert c.get("/assets/a.js").text == "x"
+    r = c.get("/api/nope")
+    assert r.status_code == 404 and r.json() == {"detail": "Not Found"}
+    assert c.get("/%2e%2e/secret").text == "<html>spa</html>"
