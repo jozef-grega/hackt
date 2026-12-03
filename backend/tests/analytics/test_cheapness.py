@@ -39,3 +39,13 @@ def test_cheapness_with_pe_history():
 
 def test_cheapness_empty_score_none():
     assert cheapness_score(prices(0), None, None).score is None
+
+
+def test_negative_pe_gives_no_pe_component():
+    p = prices(600, 100, 100)
+    pe = pd.Series(np.linspace(10, 30, 600), index=p.index)
+    assert "pe" not in cheapness_score(p, pe, -5.0).components
+    assert "pe" not in cheapness_score(p, pe, 0.0).components
+    neg_hist = pd.Series(np.linspace(-10, -1, 600), index=p.index)
+    r = cheapness_score(p, neg_hist, 12.0)
+    assert "pe" not in r.components and r.price_only is True

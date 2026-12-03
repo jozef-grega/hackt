@@ -29,8 +29,9 @@ def cheapness_score(
     if dd is not None:
         components["drawdown"] = min(100.0, dd / 30 * 100)
 
-    if pe_history is not None and pe_now is not None:
+    if pe_history is not None and pe_now is not None and pe_now > 0:
         pe = pe_history.dropna()
+        pe = pe[pe > 0]
         if len(pe) > 1 and (pe.index[-1] - pe.index[0]) >= pd.Timedelta(days=730):
             rank = pct_rank(pe, pe_now)
             if rank is not None:
