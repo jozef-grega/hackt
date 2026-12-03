@@ -36,6 +36,15 @@ DEFAULTS: dict[str, object] = {
     "notify_phone": True,
     "notify_pc": True,
     "notify_monthly_deposit_reminder": False,
+    "notify_enabled": True,  # master switch
+    "notify_detectors": {
+        "quality_dip": True, "trend_breakout": True, "oversold_quality": True,
+        "valuation_low": True, "tax_free_milestone": True, "allocation_drift": True,
+        "position_target_hit": True, "position_stop_hit": True,
+    },
+    "ntfy_server": "https://ntfy.sh",
+    "ntfy_topic": None,
+    "app_base_url": "http://127.0.0.1:8000",
     # tax
     "tax_rate_low": 0.19,
     "tax_threshold_eur": 48441.43,
