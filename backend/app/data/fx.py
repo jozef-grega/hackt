@@ -32,6 +32,9 @@ class EcbFxSource:
         url = self.URL + (f"&startPeriod={start.isoformat()}" if start else "")
         try:
             resp = httpx.get(url, timeout=30.0)
+            if resp.status_code == 404 and start is not None:
+                # ECB answers 404 when startPeriod is past the latest published day (weekend/holiday).
+                return pd.DataFrame(columns=FX_COLUMNS)
             resp.raise_for_status()
             return self.parse_csv(resp.text, start)
         except (httpx.HTTPError, ValueError, KeyError) as exc:

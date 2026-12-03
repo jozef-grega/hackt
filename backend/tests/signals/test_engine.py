@@ -129,3 +129,23 @@ def test_detector_exception_does_not_abort(session, monkeypatch):
 
     monkeypatch.setitem(engine.REGISTRY, "boom", Boom())
     assert any(e.detector == "quality_dip" for e in evaluate_all(session, TODAY))
+
+
+class FakeAnalyst:
+    def analyse(self, event):
+        return f"note for {event.detector}"
+
+
+def test_analyst_note_stored_when_not_none(session):
+    dip_setup(session)
+    events = evaluate_all(session, TODAY, analyst=FakeAnalyst())
+    dip = next(e for e in events if e.detector == "quality_dip")
+    assert dip.payload["analyst_note"] == "note for quality_dip"
+    session.expire_all()
+    assert session.get(SignalEvent, dip.id).payload["analyst_note"] == "note for quality_dip"
+
+
+def test_noop_analyst_adds_no_note(session):
+    dip_setup(session)
+    events = evaluate_all(session, TODAY)
+    assert events and all("analyst_note" not in e.payload for e in events)

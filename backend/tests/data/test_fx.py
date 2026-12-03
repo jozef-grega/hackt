@@ -104,6 +104,7 @@ def test_ecb_fetch_url_with_start(monkeypatch):
     seen = {}
 
     class Resp:
+        status_code = 200
         text = FIXTURE.read_text()
 
         def raise_for_status(self):
@@ -117,3 +118,56 @@ def test_ecb_fetch_url_with_start(monkeypatch):
     df = EcbFxSource().fetch(date(2024, 1, 5))
     assert seen["url"].endswith("format=csvdata&startPeriod=2024-01-05")
     assert isinstance(df, pd.DataFrame)
+
+
+def _http_status_error(code):
+    import httpx
+    req = httpx.Request("GET", "https://x")
+    return httpx.HTTPStatusError("err", request=req, response=httpx.Response(code, request=req))
+
+
+def test_ecb_fetch_404_is_empty_result(monkeypatch):
+    class Resp:
+        status_code = 404
+        text = "No results found"
+
+        def raise_for_status(self):
+            raise _http_status_error(404)
+
+    monkeypatch.setattr("app.data.fx.httpx.get", lambda url, **kw: Resp())
+    df = EcbFxSource().fetch(date(2024, 1, 5))
+    assert df.empty and list(df.columns) == ["currency", "date", "eur_rate"]
+
+
+def test_ecb_fetch_404_without_start_is_still_an_error(monkeypatch):
+    class Resp:
+        status_code = 404
+        text = ""
+
+        def raise_for_status(self):
+            raise _http_status_error(404)
+
+    monkeypatch.setattr("app.data.fx.httpx.get", lambda url, **kw: Resp())
+    with pytest.raises(SourceError):
+        EcbFxSource().fetch(None)
+
+
+def test_ecb_fetch_500_is_an_error(monkeypatch):
+    class Resp:
+        status_code = 500
+        text = ""
+
+        def raise_for_status(self):
+            raise _http_status_error(500)
+
+    monkeypatch.setattr("app.data.fx.httpx.get", lambda url, **kw: Resp())
+    with pytest.raises(SourceError):
+        EcbFxSource().fetch(date(2024, 1, 5))
+
+
+def test_refresh_fx_empty_result_is_success(session):
+    add_rate(session, "USD", date(2024, 1, 5), 1.1)
+    empty = pd.DataFrame(columns=["currency", "date", "eur_rate"])
+    assert refresh_fx(session, FakeFx(empty)) == 0
+    status = session.get(SourceStatus, "ecb")
+    assert status.last_success is not None and status.last_failure is None

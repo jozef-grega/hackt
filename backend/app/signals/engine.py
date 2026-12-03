@@ -7,6 +7,7 @@ from typing import Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.analyst.base import Analyst, NoopAnalyst
 from app.data.fx import to_eur
 from app.data.prices import last_price_date
 from app.db import get_setting
@@ -79,7 +80,11 @@ def _drift_inputs(session: Session, today: date) -> list[BucketDrift]:
     return [BucketDrift(b.key, b.name, b.target_pct, core_value[b.id] / total * 100) for b in buckets]
 
 
-def evaluate_all(session: Session, today: date) -> list[SignalEvent]:
+def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
+                 only_instrument_ids: set[int] | None = None) -> list[SignalEvent]:
+    """Run detectors. With `only_instrument_ids` (intraday), restrict to those instruments and
+    skip the portfolio-level detectors (tax-free milestone, allocation drift)."""
+    analyst = analyst or NoopAnalyst()
     tax_params = TaxParams.from_settings(session)
     new: list[SignalEvent] = []
     backtests: dict[str, dict] = {}
@@ -87,6 +92,8 @@ def evaluate_all(session: Session, today: date) -> list[SignalEvent]:
     instruments = session.scalars(select(Instrument).where(Instrument.xtb_available.is_(True))
                                   .order_by(Instrument.id)).all()
     for inst in instruments:
+        if only_instrument_ids is not None and inst.id not in only_instrument_ids:
+            continue
         last = last_price_date(session, inst.id)
         if last is None or last < today - timedelta(days=FRESH_DAYS):
             continue
@@ -109,8 +116,11 @@ def evaluate_all(session: Session, today: date) -> list[SignalEvent]:
                 log.exception("detector %s failed for %s", key, inst.symbol)
 
     try:
-        portfolio_results = tax_free_milestone(holdings(session, today), today)
-        drift = allocation_drift(_drift_inputs(session, today))
+        if only_instrument_ids is not None:
+            portfolio_results, drift = [], []
+        else:
+            portfolio_results = tax_free_milestone(holdings(session, today), today)
+            drift = allocation_drift(_drift_inputs(session, today))
     except Exception:
         log.exception("portfolio detectors failed")
         portfolio_results, drift = [], []
@@ -124,6 +134,14 @@ def evaluate_all(session: Session, today: date) -> list[SignalEvent]:
                          lambda e, k=bucket_key: (e.payload or {}).get("bucket_key") == k):
             continue
         new.append(_persist(session, r, today, {"after_tax_eur": None, "bucket_key": bucket_key}))
+    for event in new:
+        try:
+            note = analyst.analyse(event)
+        except Exception:
+            log.exception("analyst failed for event %s", event.id)
+            continue
+        if note is not None:
+            event.payload = {**event.payload, "analyst_note": note}  # reassign so the JSON change is tracked
     session.commit()
     return new
 

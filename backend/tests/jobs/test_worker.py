@@ -1,0 +1,186 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import pytest
+from sqlalchemy import select
+
+from app.data.sources import SourceError
+from app.db import init_db
+from app.jobs import worker
+from app.models import Bucket, Instrument, PriceDaily, SourceStatus, Trade
+
+TZ = ZoneInfo("Europe/Bratislava")
+TUESDAY = datetime(2026, 12, 1, 22, 30, tzinfo=TZ)
+MONDAY = datetime(2026, 11, 30, 22, 30, tzinfo=TZ)
+
+
+@pytest.fixture
+def sf():
+    return init_db("sqlite://")
+
+
+class FailingPrices:
+    name = "yahoo"
+
+    def symbol_for(self, inst):
+        return inst.yahoo_symbol
+
+    def fetch_daily(self, symbol, start):
+        raise SourceError("down")
+
+
+class FakeFx:
+    name = "ecb"
+
+    def __init__(self):
+        self.calls = 0
+
+    def fetch(self, start):
+        self.calls += 1
+        return pd.DataFrame(columns=["currency", "date", "eur_rate"])
+
+
+def add_inst(session, id_=1, symbol="TST", etf=False, watch=False):
+    session.add(Instrument(id=id_, symbol=symbol, yahoo_symbol=symbol, name=symbol, exchange="X",
+                           currency="EUR", type="etf" if etf else "stock", on_watchlist=watch))
+    session.commit()
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    seen = {"evaluate": [], "monitor": 0, "dispatch": 0}
+
+    def fake_evaluate(session, today, **kw):
+        seen["evaluate"].append(kw)
+        return []
+
+    def fake_monitor(session, today, price_lookup):
+        seen["monitor"] += 1
+        return []
+
+    def fake_dispatch(session, events, channels, now):
+        seen["dispatch"] += 1
+        return 0
+
+    monkeypatch.setattr(worker, "evaluate_all", fake_evaluate)
+    monkeypatch.setattr(worker, "monitor_positions", fake_monitor)
+    monkeypatch.setattr(worker, "dispatch", fake_dispatch)
+    monkeypatch.setattr(worker, "build_channels", lambda session: [])
+    return seen
+
+
+def test_daily_update_continues_after_price_failure(sf, calls):
+    with sf() as s:
+        add_inst(s)
+    worker.daily_update(sf, TUESDAY, fx_source=FakeFx(), price_sources=[FailingPrices()],
+                        sleep=lambda _s: None)
+    assert len(calls["evaluate"]) == 1 and calls["monitor"] == 1 and calls["dispatch"] == 1
+    with sf() as s:
+        assert s.get(SourceStatus, "job:prices").last_failure is not None
+        assert s.get(SourceStatus, "job:fx").last_success is not None
+        assert s.get(SourceStatus, "job:signals").last_success is not None
+        assert s.get(SourceStatus, "job:notify").last_success is not None
+
+
+def test_daily_update_isolates_signal_failure(sf, calls, monkeypatch):
+    def boom(session, today, **kw):
+        raise RuntimeError("detector blew up")
+
+    monkeypatch.setattr(worker, "evaluate_all", boom)
+    worker.daily_update(sf, TUESDAY, fx_source=FakeFx(), price_sources=[], sleep=lambda _s: None)
+    assert calls["monitor"] == 1 and calls["dispatch"] == 1
+    with sf() as s:
+        status = s.get(SourceStatus, "job:signals")
+        assert status.last_failure is not None and "blew up" in status.last_error
+
+
+def test_fundamentals_only_on_monday(sf, calls):
+    fetched = []
+
+    def fetcher(inst):
+        fetched.append(inst.symbol)
+        return {}
+
+    with sf() as s:
+        add_inst(s)
+    for when in (TUESDAY, MONDAY):
+        worker.daily_update(sf, when, fx_source=FakeFx(), price_sources=[], fundamentals_fetcher=fetcher)
+        assert fetched == ([] if when is TUESDAY else ["TST"])
+
+
+def test_scheduler_has_expected_jobs(sf):
+    sched = worker.build_scheduler(sf)
+    jobs = {j.id: j for j in sched.get_jobs()}
+    assert set(jobs) == {"daily_update", "intraday_check", "weekly_backtest", "weekly_digest",
+                         "deposit_reminder"}
+
+    def fields(job):
+        assert str(job.trigger.timezone) == "Europe/Bratislava"
+        return {f.name: str(f) for f in job.trigger.fields}
+
+    d = fields(jobs["daily_update"])
+    assert (d["hour"], d["minute"], d["day_of_week"]) == ("22", "30", "mon-fri")
+    i = fields(jobs["intraday_check"])
+    assert (i["hour"], i["minute"], i["day_of_week"]) == ("15-22", "0,30", "mon-fri")
+    b = fields(jobs["weekly_backtest"])
+    assert (b["day_of_week"], b["hour"], b["minute"]) == ("sun", "10", "0")
+    w = fields(jobs["weekly_digest"])
+    assert (w["day_of_week"], w["hour"], w["minute"]) == ("sun", "18", "0")
+    r = fields(jobs["deposit_reminder"])
+    assert (r["day"], r["hour"], r["minute"]) == ("1", "9", "0")
+
+
+def test_first_run_seeds_and_sets_profile(sf):
+    assert worker.ensure_seeded(sf) is True
+    with sf() as s:
+        targets = {b.key: b.target_pct for b in s.scalars(select(Bucket))}
+        assert targets == {"world": 60, "nasdaq100": 25, "tech": 15}
+        assert s.scalars(select(Instrument)).first() is not None
+    assert worker.ensure_seeded(sf) is False
+
+
+def test_intraday_targets_watchlist_and_open_opportunity_positions(sf, calls):
+    with sf() as s:
+        add_inst(s, 1, "WATCH", watch=True)
+        add_inst(s, 2, "OPP")
+        add_inst(s, 3, "CORE")
+        add_inst(s, 4, "OTHER")
+        for iid, tag in ((2, "opportunity"), (3, "core")):
+            s.add(Trade(date=date(2026, 11, 1), instrument_id=iid, side="buy", qty=1, price=10,
+                        currency="EUR", bucket_tag=tag))
+        s.commit()
+    refreshed = []
+
+    def fake_refresh(session, inst, sources, sleep=None):
+        refreshed.append(inst.symbol)
+        from app.data.prices import RefreshResult
+        return RefreshResult(0, "yahoo", None)
+
+    worker.intraday_check(sf, datetime(2026, 12, 1, 16, 0, tzinfo=TZ), price_sources=[],
+                          refresh=fake_refresh)
+    assert sorted(refreshed) == ["OPP", "WATCH"]
+    assert [c["only_instrument_ids"] for c in calls["evaluate"]] == [{1, 2}]
+    assert calls["monitor"] == 1 and calls["dispatch"] == 1
+
+
+def test_intraday_skips_outside_window(sf, calls):
+    for hour, minute in ((15, 0), (22, 30)):
+        worker.intraday_check(sf, datetime(2026, 12, 1, hour, minute, tzinfo=TZ), price_sources=[])
+    assert calls["evaluate"] == []
+
+
+def test_latest_close_normalises_minor_units(sf):
+    with sf() as s:
+        s.add(Instrument(id=1, symbol="UK", yahoo_symbol="UK", name="UK", exchange="LSE",
+                         currency="GBp", quote_unit="minor", type="etf"))
+        s.add(Instrument(id=2, symbol="NP", yahoo_symbol="NP", name="NP", exchange="X",
+                         currency="EUR", type="etf"))
+        for iid, d, c in ((1, date(2026, 11, 30), 1000.0), (1, date(2026, 12, 1), 1234.0),
+                          (2, date(2026, 12, 1), 5.0)):
+            s.add(PriceDaily(instrument_id=iid, date=d, close=c))
+        s.commit()
+        lookup = worker.make_price_lookup(s)
+        assert lookup(1) == pytest.approx(12.34)
+        assert lookup(2) == 5.0
+        assert lookup(99) is None

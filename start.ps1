@@ -1,0 +1,55 @@
+<#
+.SYNOPSIS
+  Starts the Investment Advisor: API (uvicorn on 127.0.0.1:8000) and the background worker.
+.PARAMETER Dev
+  uvicorn --reload, plus the Vite dev server when a frontend/ folder exists.
+.NOTES
+  Set ADVISOR_SKIP_FIRST_RUN=1 to make the worker skip its first-run data backfill (no network calls).
+  Ctrl+C stops everything this script started.
+#>
+param([switch]$Dev)
+
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$backend = Join-Path $root 'backend'
+$frontend = Join-Path $root 'frontend'
+$python = Join-Path $backend '.venv/Scripts/python.exe'
+if (-not (Test-Path $python)) { throw "Backend venv missing: run 'python -m venv backend/.venv' and 'pip install -e backend[dev]'." }
+
+$hasFrontend = Test-Path $frontend
+if ($hasFrontend -and -not $Dev -and -not (Test-Path (Join-Path $frontend 'dist'))) {
+    Push-Location $frontend
+    try {
+        npm ci
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+        npm run build
+        if ($LASTEXITCODE -ne 0) { throw 'npm run build failed' }
+    } finally { Pop-Location }
+}
+
+$procs = @()
+try {
+    $uvicornArgs = @('-m', 'uvicorn', 'app.api.main:app', '--host', '127.0.0.1', '--port', '8000')
+    if ($Dev) { $uvicornArgs += '--reload' }
+    $procs += Start-Process -FilePath $python -ArgumentList $uvicornArgs -WorkingDirectory $backend -NoNewWindow -PassThru
+    $procs += Start-Process -FilePath $python -ArgumentList @('-m', 'app.jobs.worker') -WorkingDirectory $backend -NoNewWindow -PassThru
+    if ($Dev -and $hasFrontend) {
+        $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
+        $procs += Start-Process -FilePath $npm -ArgumentList @('run', 'dev') -WorkingDirectory $frontend -NoNewWindow -PassThru
+    }
+    Write-Host 'Investment Advisor running on http://127.0.0.1:8000 - press Ctrl+C to stop.'
+    while ($true) {
+        Start-Sleep -Seconds 1
+        if ($procs | Where-Object { $_.HasExited }) {
+            Write-Warning 'A process exited; shutting down.'
+            break
+        }
+    }
+} finally {
+    foreach ($p in $procs) {
+        if ($p -and -not $p.HasExited) {
+            # /T also stops child processes (uvicorn --reload worker, npm -> node)
+            & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
+        }
+    }
+}
