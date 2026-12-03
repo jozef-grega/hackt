@@ -184,3 +184,41 @@ def test_latest_close_normalises_minor_units(sf):
         assert lookup(1) == pytest.approx(12.34)
         assert lookup(2) == 5.0
         assert lookup(99) is None
+
+
+class FakeChannel:
+    key = "pc"
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, title, body, url):
+        self.sent.append((title, body, url))
+
+
+def test_daily_update_real_signals_and_notify_path(sf, monkeypatch):
+    from app.models import FundamentalSnapshot, NotificationLog
+    from tests.signals.test_detectors import GOOD, dipped
+    from tests.signals.test_engine import add_prices
+
+    now = datetime(2026, 12, 1, 16, 0, tzinfo=TZ)  # outside quiet hours
+    with sf() as s:
+        add_inst(s)
+        add_prices(s, 1, dipped(), now.date())
+        s.add(FundamentalSnapshot(instrument_id=1, as_of=now.date(), metrics=GOOD))
+        s.commit()
+    channel = FakeChannel()
+    monkeypatch.setattr(worker, "build_channels", lambda session: [channel])
+    worker.daily_update(sf, now, fx_source=FakeFx(), price_sources=[], sleep=lambda _s: None)
+    titles = [t for t, _b, _u in channel.sent]
+    assert "TST: Quality dip" in titles
+    with sf() as s:
+        logs = list(s.scalars(select(NotificationLog)))
+        assert len(logs) == len(titles) and all(r.ok and r.signal_event_id is not None for r in logs)
+        assert s.get(SourceStatus, "job:notify").last_success is not None
+        assert s.get(SourceStatus, "job:notify").last_failure is None
+
+
+def test_intraday_window_boundaries_inclusive():
+    for h, m, expected in ((15, 0, False), (15, 30, True), (22, 0, True), (22, 30, False)):
+        assert worker._in_intraday_window(datetime(2026, 12, 1, h, m, tzinfo=TZ)) is expected

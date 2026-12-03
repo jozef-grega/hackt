@@ -46,10 +46,15 @@ try {
         }
     }
 } finally {
+    $ErrorActionPreference = 'Continue'  # PS 5.1 turns native stderr into terminating errors under 'Stop'
     foreach ($p in $procs) {
-        if ($p -and -not $p.HasExited) {
-            # /T also stops child processes (uvicorn --reload worker, npm -> node)
-            & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
+        try {
+            if ($p -and -not $p.HasExited) {
+                # /T also stops child processes (uvicorn --reload worker, npm -> node)
+                & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null
+            }
+        } catch {
+            Write-Warning "Failed to stop process $($p.Id): $_"
         }
     }
 }
