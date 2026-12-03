@@ -18,7 +18,14 @@ const dashboard: Dashboard = {
 vi.mock("@/lib/api", () => ({
   getDashboard: vi.fn(async () => dashboard),
   listSignals: vi.fn(async () => []),
-  getInstrument: vi.fn(async () => ({ name: "iShares Core MSCI World", symbol: "SWDA", exchange: "LSE", currency: "USD" })),
+  getInstrument: vi.fn(async () => ({
+    id: 3, name: "iShares Core MSCI World", symbol: "SWDA", yahoo_symbol: "SWDA.L", exchange: "LSE", currency: "USD",
+    type: "etf", domicile: "IE", ucits: true, xtb_available: true, accumulating: true, ter: 0.2, theme: "world",
+    tags: [], on_watchlist: false, fundamentals: {}, fundamentals_as_of: null,
+    cheapness: { score: null, components: {}, price_only: true },
+  })),
+  getPrices: vi.fn(async () => []),
+  getBacktests: vi.fn(async () => []),
 }))
 
 function renderAt(path: string) {
