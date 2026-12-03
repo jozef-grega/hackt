@@ -1,5 +1,6 @@
 import math
 from collections.abc import Callable
+from datetime import date
 from typing import Literal
 
 import pandas as pd
@@ -12,7 +13,7 @@ from app.analytics.indicators import rsi, sma
 from app.api.deps import get_price_source, get_symbol_info, get_session
 from app.api.schemas import (InstrumentCreate, InstrumentDetail, InstrumentPatch, InstrumentRow,
                              PricePoint)
-from app.data.prices import refresh_prices
+from app.data.prices import is_stale, refresh_prices
 from app.data.sources import PriceSource, SourceError
 from app.models import FundamentalSnapshot, Instrument, PriceDaily, SignalEvent
 
@@ -83,8 +84,9 @@ def list_instruments(
         if min_score is not None and (top_score is None or top_score < min_score):
             continue
         df = _price_frame(session, inst.id)
-        latest = ret = cheap = None
+        latest = ret = cheap = last = None
         if not df.empty:
+            last = df["date"].iloc[-1]
             latest = _num(df["close"].iloc[-1])
             s = _adj_series(df)
             if len(s) > 252:
@@ -95,6 +97,7 @@ def list_instruments(
             currency=inst.currency, ucits=inst.ucits, accumulating=inst.accumulating,
             xtb_available=inst.xtb_available, on_watchlist=inst.on_watchlist,
             latest_price=latest, return_1y=ret, cheapness=cheap, top_signal_score=top_score,
+            last_price_date=last, stale=is_stale(last, date.today()),
         ))
     return out
 
@@ -102,6 +105,7 @@ def list_instruments(
 def _detail(session: Session, inst: Instrument) -> InstrumentDetail:
     df = _price_frame(session, inst.id)
     snap = _latest_snapshot(session, inst.id)
+    last = None if df.empty else df["date"].iloc[-1]
     if df.empty:
         cheap = {"score": None, "components": {}, "price_only": True}
     else:
@@ -113,7 +117,7 @@ def _detail(session: Session, inst: Instrument) -> InstrumentDetail:
         ucits=inst.ucits, xtb_available=inst.xtb_available, accumulating=inst.accumulating,
         ter=inst.ter, theme=inst.theme, tags=inst.tags or [], on_watchlist=inst.on_watchlist,
         fundamentals=(snap.metrics or {}) if snap else {}, fundamentals_as_of=snap.as_of if snap else None,
-        cheapness=cheap,
+        cheapness=cheap, last_price_date=last, stale=is_stale(last, date.today()),
     )
 
 

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.cheapness import cheapness_score
+from app.data.prices import is_stale
 from app.db import get_setting
 from app.models import Bucket, BucketMember, FundamentalSnapshot, Instrument, PriceDaily
 from app.portfolio.lots import holdings
@@ -190,6 +191,7 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
     notes.extend(value_notes)
 
     states: list[BucketState] = []
+    last_price: dict[int, date | None] = {}
     for b in all_buckets:
         cands: list[Candidate] = []
         for iid in sorted(members[b.id]):
@@ -197,6 +199,7 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
             if inst is None or not inst.xtb_available or (inst.type == "etf" and not inst.ucits):
                 continue
             score, last = _cheapness(session, iid)
+            last_price[iid] = last
             if last is not None and (newest is None or last > newest):
                 newest = last
             cands.append(Candidate(iid, inst.symbol, score))
@@ -214,4 +217,10 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
     margin = float(get_setting(session, "deposit_cheapness_margin"))
     lines, why = _plan(amount_eur, states, min_order, margin)
     notes.extend(why)
+    today = date.today()
+    for line in lines:
+        last = last_price.get(line.instrument_id)
+        if is_stale(last, today):
+            seen = f"last price {last.isoformat()}" if last else "no price data yet"
+            notes.append(f"{line.symbol}: price data is stale ({seen}); check the price on XTB before buying")
     return DepositPlan(lines, newest or date.today(), notes)

@@ -12,6 +12,7 @@ const inst: InstrumentDetail = {
   type: "etf", domicile: "US", ucits: false, xtb_available: false, accumulating: false, ter: 0.2, theme: "nasdaq100",
   tags: [], on_watchlist: false, fundamentals: {}, fundamentals_as_of: null,
   cheapness: { score: 62, components: { trend: 70, drawdown: 54 }, price_only: true },
+  last_price_date: "2026-12-02", stale: false,
 }
 
 const signal: Signal = {

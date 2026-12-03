@@ -91,6 +91,9 @@ export interface InstrumentRow {
   return_1y: number | null
   cheapness: number | null
   top_signal_score: number | null
+  last_price_date: ISODate | null
+  /** No price, or the last price is older than 7 days. */
+  stale: boolean
 }
 
 export interface InstrumentFilters {
@@ -128,6 +131,9 @@ export interface InstrumentDetail {
   fundamentals: Record<string, unknown>
   fundamentals_as_of: ISODate | null
   cheapness: Cheapness
+  last_price_date: ISODate | null
+  /** No price, or the last price is older than 7 days. */
+  stale: boolean
 }
 
 export interface InstrumentPatch {

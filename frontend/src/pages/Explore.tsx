@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/PageHeader"
 import { ScorePill } from "@/components/ScorePill"
 import { Button } from "@/components/ui/button"
 import { useInstruments } from "@/hooks/queries"
-import { formatNumber, formatPct } from "@/lib/format"
+import { formatDate, formatNumber, formatPct } from "@/lib/format"
 import { themeLabel, typeLabel } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
 import type { InstrumentFilters, InstrumentRow } from "@/lib/types"
@@ -232,6 +232,12 @@ function InstrumentTable({ rows }: { rows: InstrumentRow[] }) {
               </td>
               <td className="hidden px-3 py-2.5 text-right whitespace-nowrap tabular lg:table-cell">
                 {formatNumber(r.latest_price)} <span className="text-xs text-muted-foreground">{r.currency}</span>
+                {r.stale && (
+                  <span className="block text-xs text-warn"
+                        title={r.last_price_date ? `Last price ${formatDate(r.last_price_date)}` : "No price data yet"}>
+                    Stale price
+                  </span>
+                )}
               </td>
               <td className="px-3 py-2.5 text-right whitespace-nowrap"><ReturnCell value={r.return_1y} /></td>
               <td className="hidden px-3 py-2.5 text-right tabular md:table-cell">

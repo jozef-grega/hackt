@@ -499,3 +499,32 @@ def test_trade_currency_gbp_minor_spellings_equivalent(client, factory):
     r = client.post("/api/trades", json={**base, "currency": "GBX"})
     assert r.status_code == 201 and r.json()["currency"] == "GBp"
     assert client.post("/api/trades", json={**base, "currency": "GBP"}).status_code == 422
+
+
+def test_instruments_expose_last_price_date_and_stale_flag(client, factory):
+    iid = _vwce(factory)
+    with factory() as s:
+        old = s.query(Instrument).filter_by(symbol="EUNL.DE").one()
+        s.add(PriceDaily(instrument_id=old.id, date=TODAY - timedelta(days=8), close=50.0))
+        s.commit()
+        old_id = old.id
+    rows = {r["id"]: r for r in client.get("/api/instruments").json()}
+    assert rows[iid]["last_price_date"] == (TODAY - timedelta(days=1)).isoformat()
+    assert rows[iid]["stale"] is False
+    assert rows[old_id]["stale"] is True
+    assert rows[old_id]["last_price_date"] == (TODAY - timedelta(days=8)).isoformat()
+    no_data = next(r for r in rows.values() if r["last_price_date"] is None)
+    assert no_data["stale"] is True
+    detail = client.get(f"/api/instruments/{old_id}").json()
+    assert detail["stale"] is True and detail["last_price_date"] == (TODAY - timedelta(days=8)).isoformat()
+    assert client.get(f"/api/instruments/{iid}").json()["stale"] is False
+
+
+def test_deposit_plan_notes_stale_prices(client, factory):
+    body = client.post("/api/deposit-plan", json={"amount_eur": 1000}).json()
+    chosen = {line["symbol"] for line in body["lines"]}
+    assert "VWCE.DE" in chosen and len(chosen) > 1
+    stale_notes = [n for n in body["notes"] if "stale" in n]
+    assert not any("VWCE.DE" in n for n in stale_notes)  # fresh price: no note
+    for sym in chosen - {"VWCE.DE"}:  # no prices stored for the others
+        assert any(sym in n for n in stale_notes)

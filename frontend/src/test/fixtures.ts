@@ -30,7 +30,8 @@ export const settingsFixture: Settings = {
 export function instrumentRow(id: number, symbol: string, name: string, extra: Partial<InstrumentRow> = {}): InstrumentRow {
   return {
     id, symbol, name, type: "etf", theme: null, currency: "EUR", ucits: true, accumulating: true, xtb_available: true,
-    on_watchlist: false, latest_price: 100, return_1y: 0.1, cheapness: 50, top_signal_score: null, ...extra,
+    on_watchlist: false, latest_price: 100, return_1y: 0.1, cheapness: 50, top_signal_score: null,
+    last_price_date: "2026-12-02", stale: false, ...extra,
   }
 }
 

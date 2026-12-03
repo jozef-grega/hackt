@@ -89,6 +89,8 @@ class InstrumentRow(BaseModel):
     return_1y: float | None
     cheapness: float | None
     top_signal_score: float | None
+    last_price_date: date | None
+    stale: bool  # no price, or last price older than 7 days
 
 
 class InstrumentDetail(BaseModel):
@@ -110,6 +112,8 @@ class InstrumentDetail(BaseModel):
     fundamentals: dict
     fundamentals_as_of: date | None
     cheapness: dict
+    last_price_date: date | None
+    stale: bool
 
 
 class InstrumentPatch(BaseModel):

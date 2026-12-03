@@ -59,7 +59,17 @@ class StooqPriceSource:
     URL = "https://stooq.com/q/d/l/?s={sym}&i=d"
 
     def symbol_for(self, instrument: Instrument) -> str | None:
-        return instrument.stooq_symbol
+        """Explicit stooq_symbol, else derived: US listings (USD, no suffix) -> "aapl.us",
+        Xetra ".DE" -> "vwce.de". Other venues (e.g. Amsterdam ".AS", London) have no fallback."""
+        if instrument.stooq_symbol:
+            return instrument.stooq_symbol
+        sym = (instrument.yahoo_symbol or "").strip()
+        if not sym:
+            return None
+        if "." not in sym:
+            return f"{sym.lower()}.us" if instrument.currency == "USD" else None
+        base, suffix = sym.rsplit(".", 1)
+        return f"{base.lower()}.de" if suffix.upper() == "DE" else None
 
     def fetch_daily(self, symbol: str, start: date | None) -> pd.DataFrame:
         try:
