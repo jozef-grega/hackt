@@ -91,6 +91,9 @@ def estimate_sale_tax(
     """ESTIMATE the tax on one sale. Losses give 0 tax (no loss offsetting in v1)."""
     if gain_eur <= 0:
         return TaxEstimate(0.0, False, "loss: no tax due (losses are not offset against other gains in this estimate)")
+    # Net-negative year-to-date totals must never enlarge an exemption.
+    ytd_short_term_gains_eur = max(0.0, ytd_short_term_gains_eur)
+    ytd_long_term_gains_eur = max(0.0, ytd_long_term_gains_eur)
     taxable_gain = gain_eur
     note = ""
     if sell_date >= tax_free_date(buy_date):

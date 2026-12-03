@@ -68,3 +68,18 @@ def test_year_summary():
     assert r.long_term_gains_eur == pytest.approx(1000)
     assert r.short_term_gains_eur == pytest.approx(1000)
     assert r.estimated_tax_eur == 95.00
+
+
+def test_negative_ytd_does_not_enlarge_exemption():
+    assert estimate_sale_tax(1000, BUY, SHORT_SELL, -100, 0, P).tax_eur == 95.00
+
+
+def test_negative_long_term_ytd_does_not_enlarge_cap():
+    e = estimate_sale_tax(2000, BUY, date(2026, 1, 2), 0, 0, P, ytd_long_term_gains_eur=-100)
+    assert e.exempt and e.tax_eur == 0
+
+
+def test_prior_ytd_taxable_stacks_on_bracket_base():
+    # prior taxable 500 pushes the base to threshold + 200, so all 1000 is taxed at 25%
+    e = estimate_sale_tax(1000, BUY, SHORT_SELL, 1000, P.threshold_eur - 300, P)
+    assert e.tax_eur == 250.00
