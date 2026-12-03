@@ -5,7 +5,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import DEFAULTS
@@ -14,6 +14,9 @@ from app.models import Instrument, NotificationLog, SignalEvent
 from app.notify.channels import Channel, NtfyChannel, WindowsToastChannel
 
 TZ = ZoneInfo("Europe/Bratislava")
+# Events not yet notified (e.g. created during quiet hours) are retried by later dispatches.
+PENDING_WINDOW = timedelta(hours=48)
+MAX_FAILED_ATTEMPTS = 3  # counted as failed NotificationLog rows per event
 
 DETECTOR_LABELS = {
     "quality_dip": "Quality dip",
@@ -107,7 +110,18 @@ def _enabled(settings: Mapping, channels: list[Channel]) -> list[Channel]:
     return [c for c in channels if flags.get(c.key, False)]
 
 
+def _utc_naive(now: datetime) -> datetime:
+    return now.astimezone(timezone.utc).replace(tzinfo=None) if now.tzinfo else now
+
+
+def _pending(session: Session, now: datetime) -> list[SignalEvent]:
+    """Status 'new' events created within PENDING_WINDOW (sent/failed filtering happens in dispatch)."""
+    return list(session.scalars(select(SignalEvent).where(
+        SignalEvent.status == "new", SignalEvent.created_at >= _utc_naive(now) - PENDING_WINDOW)))
+
+
 def dispatch(session: Session, events: list[SignalEvent], channels: list[Channel], now: datetime) -> int:
+    """Send `events` plus every pending event (see `_pending`), best score first, within policy."""
     settings = _settings_dict(session)
     active = _enabled(settings, channels)
     base = str(settings["app_base_url"]).rstrip("/")
@@ -116,9 +130,16 @@ def dispatch(session: Session, events: list[SignalEvent], channels: list[Channel
         select(NotificationLog.signal_event_id).where(
             NotificationLog.ok.is_(True), NotificationLog.signal_event_id.is_not(None))
     ))
+    failed = dict(session.execute(
+        select(NotificationLog.signal_event_id, func.count()).where(
+            NotificationLog.ok.is_(False), NotificationLog.signal_event_id.is_not(None))
+        .group_by(NotificationLog.signal_event_id)
+    ).all())
+    candidates = {e.id: e for e in _pending(session, now)}
+    candidates.update({e.id: e for e in events})
     dispatched = 0
-    for event in sorted(events, key=lambda e: e.score, reverse=True):
-        if event.id in already:
+    for event in sorted(candidates.values(), key=lambda e: e.score, reverse=True):
+        if event.id in already or failed.get(event.id, 0) >= MAX_FAILED_ATTEMPTS:
             continue
         if not should_send(event, settings, now, sent_today):
             continue

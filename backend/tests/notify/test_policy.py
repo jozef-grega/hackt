@@ -2,7 +2,7 @@ import re
 
 import httpx
 import respx
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.config import DEFAULTS
@@ -14,6 +14,7 @@ from app.notify.policy import (dispatch, format_message, send_deposit_reminder, 
 
 TZ = ZoneInfo("Europe/Bratislava")
 NOON = datetime(2026, 12, 3, 12, 0, tzinfo=TZ)
+CREATED = datetime(2026, 12, 3, 9, 0)  # naive UTC, as stored
 
 
 class Fake:
@@ -33,9 +34,9 @@ def make():
     return s
 
 
-def ev(s, score=80, detector="quality_dip", with_inst=True):
+def ev(s, score=80, detector="quality_dip", with_inst=True, created=CREATED, status="new"):
     e = SignalEvent(detector=detector, instrument_id=1 if with_inst else None, date=date(2026, 12, 3),
-                    score=score, payload={"reasons": ["Buy €1,000 now"]})
+                    score=score, payload={"reasons": ["Buy €1,000 now"]}, created_at=created, status=status)
     s.add(e)
     s.commit()
     return e
@@ -71,7 +72,10 @@ def test_daily_cap():
     later = Fake("pc")
     assert dispatch(s, more, [later], NOON) == 0 and later.calls == []  # cap used today
     tomorrow = Fake("pc")
-    assert dispatch(s, more, [tomorrow], datetime(2026, 12, 4, 12, 0, tzinfo=TZ)) == 2
+    # the cap resets; yesterday's unsent events (87, 86) are still pending and outrank 70/65
+    assert dispatch(s, more, [tomorrow], datetime(2026, 12, 4, 12, 0, tzinfo=TZ)) == 3
+    sent = {e.id for e in events[3:]} | {more[0].id}
+    assert {int(c[2].rsplit("=", 1)[1]) for c in tomorrow.calls} == sent
 
 
 def test_disabled_detector_not_sent():
@@ -180,3 +184,47 @@ def test_ntfy_topic_redacted_from_logged_error():
     dispatch(s, [ev(s)], [NtfyChannel("https://ntfy.sh", "advisor-SECRET")], NOON)
     row = s.query(NotificationLog).one()
     assert row.ok is False and "advisor-SECRET" not in row.error
+
+
+LATE = datetime(2026, 12, 3, 22, 30, tzinfo=TZ)
+LATE_UTC = datetime(2026, 12, 3, 21, 30)
+MORNING = datetime(2026, 12, 4, 7, 35, tzinfo=TZ)
+
+
+def test_event_created_in_quiet_hours_is_sent_next_morning():
+    s = make()
+    e = ev(s, created=LATE_UTC)
+    pc = Fake("pc")
+    assert dispatch(s, [e], [pc], LATE) == 0 and pc.calls == []
+    assert dispatch(s, [], [pc], MORNING) == 1
+    assert pc.calls[0][2].endswith(f"/ideas?event={e.id}")
+    assert dispatch(s, [], [pc], MORNING) == 0  # sent once only
+
+
+def test_pending_respects_policy_and_order():
+    s = make()
+    low = ev(s, score=50, created=LATE_UTC)  # below min score
+    best = ev(s, score=95, created=LATE_UTC)
+    seen = ev(s, score=99, created=LATE_UTC, status="seen")  # not new any more
+    pc = Fake("pc")
+    assert dispatch(s, [], [pc], MORNING) == 1
+    ids = [int(c[2].rsplit("=", 1)[1]) for c in pc.calls]
+    assert ids == [best.id] and low.id not in ids and seen.id not in ids
+
+
+def test_pending_stops_after_three_failed_attempts():
+    s = make()
+    ev(s, created=LATE_UTC)
+    for _ in range(3):
+        assert dispatch(s, [], [Fake("pc", fail=True)], MORNING) == 0
+    ok = Fake("pc")
+    assert dispatch(s, [], [ok], MORNING) == 0 and ok.calls == []
+
+
+def test_pending_older_than_48_hours_not_sent():
+    s = make()
+    ev(s, created=datetime(2026, 12, 2, 6, 0))  # > 48 h before MORNING (06:35 UTC on 12-04)
+    fresh = ev(s, created=datetime(2026, 12, 2, 7, 0))
+    pc = Fake("pc")
+    assert dispatch(s, [], [pc], MORNING) == 1
+    assert pc.calls[0][2].endswith(f"={fresh.id}")

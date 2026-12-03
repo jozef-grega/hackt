@@ -113,7 +113,7 @@ def test_scheduler_has_expected_jobs(sf):
     sched = worker.build_scheduler(sf)
     jobs = {j.id: j for j in sched.get_jobs()}
     assert set(jobs) == {"daily_update", "intraday_check", "weekly_backtest", "weekly_digest",
-                         "deposit_reminder"}
+                         "deposit_reminder", "morning_dispatch"}
 
     def fields(job):
         assert str(job.trigger.timezone) == "Europe/Bratislava"
@@ -129,6 +129,8 @@ def test_scheduler_has_expected_jobs(sf):
     assert (w["day_of_week"], w["hour"], w["minute"]) == ("sun", "18", "0")
     r = fields(jobs["deposit_reminder"])
     assert (r["day"], r["hour"], r["minute"]) == ("1", "9", "0")
+    m = fields(jobs["morning_dispatch"])
+    assert (m["day_of_week"], m["hour"], m["minute"]) == ("*", "7", "35")
 
 
 def test_first_run_seeds_and_sets_profile(sf):
@@ -222,3 +224,30 @@ def test_daily_update_real_signals_and_notify_path(sf, monkeypatch):
 def test_intraday_window_boundaries_inclusive():
     for h, m, expected in ((15, 0, False), (15, 30, True), (22, 0, True), (22, 30, False)):
         assert worker._in_intraday_window(datetime(2026, 12, 1, h, m, tzinfo=TZ)) is expected
+
+
+def test_nightly_ideas_are_sent_at_morning_dispatch(sf, monkeypatch):
+    from app.models import FundamentalSnapshot, NotificationLog, SignalEvent
+    from tests.signals.test_detectors import GOOD, dipped
+    from tests.signals.test_engine import add_prices
+
+    with sf() as s:
+        add_inst(s)
+        add_prices(s, 1, dipped(), TUESDAY.date())
+        s.add(FundamentalSnapshot(instrument_id=1, as_of=TUESDAY.date(), metrics=GOOD))
+        s.commit()
+    channel = FakeChannel()
+    monkeypatch.setattr(worker, "build_channels", lambda session: [channel])
+    worker.daily_update(sf, TUESDAY, fx_source=FakeFx(), price_sources=[], sleep=lambda _s: None)
+    assert channel.sent == []  # 22:30 is inside the quiet hours
+    with sf() as s:
+        events = list(s.scalars(select(SignalEvent)))
+        assert events
+        for e in events:  # created by the 22:30 run (naive UTC)
+            e.created_at = datetime(2026, 12, 1, 21, 30)
+        s.commit()
+    worker.morning_dispatch(sf, datetime(2026, 12, 2, 7, 35, tzinfo=TZ))
+    assert "TST: Quality dip" in [t for t, _b, _u in channel.sent]
+    with sf() as s:
+        assert all(r.ok for r in s.scalars(select(NotificationLog)))
+        assert s.get(SourceStatus, "job:notify").last_success is not None

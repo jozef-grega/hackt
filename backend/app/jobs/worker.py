@@ -207,6 +207,11 @@ def intraday_check(session_factory: sessionmaker, now: datetime, *, price_source
     _notify_step(session_factory, events, now)
 
 
+def morning_dispatch(session_factory: sessionmaker, now: datetime) -> None:
+    """Send ideas held back overnight (quiet hours); dispatch picks up pending events itself."""
+    _notify_step(session_factory, [], now)
+
+
 def weekly_backtest(session_factory: sessionmaker) -> None:
     with session_factory() as s:
         for key in REGISTRY:
@@ -255,6 +260,7 @@ def build_scheduler(session_factory: sessionmaker) -> BackgroundScheduler:
     add("weekly_backtest", weekly_backtest, cron(day_of_week="sun", hour=10, minute=0), with_now=False)
     add("weekly_digest", weekly_digest, cron(day_of_week="sun", hour=18, minute=0))
     add("deposit_reminder", deposit_reminder, cron(day=1, hour=9, minute=0))
+    add("morning_dispatch", morning_dispatch, cron(hour=7, minute=35))
     return sched
 
 
