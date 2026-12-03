@@ -4,7 +4,7 @@
 .PARAMETER Dev
   uvicorn --reload, plus the Vite dev server when a frontend/ folder exists.
 .NOTES
-  Set ADVISOR_SKIP_FIRST_RUN=1 to make the worker skip its first-run data backfill (no network calls).
+  Set ADVISOR_SKIP_FIRST_RUN=1 to make the worker skip its start-up backfill and catch-up (no network calls).
   Ctrl+C stops everything this script started.
 #>
 param([switch]$Dev)

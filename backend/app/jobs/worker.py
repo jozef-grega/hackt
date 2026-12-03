@@ -1,7 +1,7 @@
 """Background worker: scheduled data refresh, signal evaluation and notifications.
 
-Run with `python -m app.jobs.worker`. Env ADVISOR_SKIP_FIRST_RUN=1 skips the first-run
-backfill (seeding still happens), e.g. for offline smoke checks.
+Run with `python -m app.jobs.worker`. Env ADVISOR_SKIP_FIRST_RUN=1 skips the start-up network
+work (first-run backfill and missed-update catch-up; seeding still happens), e.g. for offline smoke checks.
 """
 import logging
 import os
