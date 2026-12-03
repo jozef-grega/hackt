@@ -147,11 +147,11 @@ def _cheapness(session: Session, inst_id: int) -> tuple[float | None, date | Non
     return cheapness_score(series, None, pe_now).score, rows[-1].date
 
 
-def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
-    if amount_eur <= 0:
-        raise ValueError("deposit amount must be positive")
+def core_value_by_bucket(
+    session: Session, as_of: date
+) -> tuple[list[Bucket], dict[int, set[int]], dict[int, float], list[str]]:
+    """Buckets, their member instrument ids, and the EUR value of core-tagged lots per bucket id."""
     notes: list[str] = []
-    newest: date | None = None
     all_buckets = list(session.scalars(select(Bucket).order_by(Bucket.id)))
     members: dict[int, set[int]] = {b.id: set() for b in all_buckets}
     for m in session.scalars(select(BucketMember)):
@@ -161,7 +161,7 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
             members[b.id].add(b.preferred_instrument_id)
 
     core_value = {b.id: 0.0 for b in all_buckets}
-    for h in holdings(session, date.today()):
+    for h in holdings(session, as_of):
         if h.bucket_tag == "opportunity":
             continue
         owners = [b for b in all_buckets if h.instrument.id in members[b.id]]
@@ -178,6 +178,16 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
             notes.append(f"{h.instrument.symbol} is in no bucket; ignored")
             continue
         core_value[owners[0].id] += value
+    return all_buckets, members, core_value, notes
+
+
+def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
+    if amount_eur <= 0:
+        raise ValueError("deposit amount must be positive")
+    notes: list[str] = []
+    newest: date | None = None
+    all_buckets, members, core_value, value_notes = core_value_by_bucket(session, date.today())
+    notes.extend(value_notes)
 
     states: list[BucketState] = []
     for b in all_buckets:

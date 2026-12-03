@@ -1,7 +1,11 @@
-from datetime import date as date_, datetime
+from datetime import date as date_, datetime, timezone
 
 from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)  # naive UTC, as stored before
 
 
 class Base(DeclarativeBase):
@@ -76,12 +80,12 @@ class SignalEvent(Base):
     __tablename__ = "signal_events"
     id: Mapped[int] = mapped_column(primary_key=True)
     detector: Mapped[str] = mapped_column(String)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    instrument_id: Mapped[int | None] = mapped_column(ForeignKey("instruments.id"), default=None)
     date: Mapped[date_] = mapped_column(Date)
     score: Mapped[float] = mapped_column(Float)
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String, default="new")  # new|seen|dismissed|acted
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
 
 class Trade(Base):
@@ -110,7 +114,7 @@ class Setting(Base):
 class NotificationLog(Base):
     __tablename__ = "notification_log"
     id: Mapped[int] = mapped_column(primary_key=True)
-    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
     channel: Mapped[str] = mapped_column(String)
     signal_event_id: Mapped[int | None] = mapped_column(ForeignKey("signal_events.id"), default=None)
     title: Mapped[str] = mapped_column(String)

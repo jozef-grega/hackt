@@ -1,0 +1,131 @@
+from datetime import date, timedelta
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from app.db import init_db
+from app.models import Bucket, FundamentalSnapshot, Instrument, PriceDaily, SignalEvent, Trade
+from app.portfolio.tax import TaxParams, estimate_sale_tax
+from app.signals.engine import evaluate_all, monitor_positions
+from tests.signals.test_detectors import GOOD, dipped
+
+TODAY = date(2026, 12, 3)
+
+
+@pytest.fixture
+def session():
+    s = init_db("sqlite://")()
+    yield s
+    s.close()
+
+
+def add_inst(session, id_=1, symbol="TST", xtb=True):
+    session.add(Instrument(id=id_, symbol=symbol, yahoo_symbol=symbol, name=symbol, exchange="X",
+                           currency="EUR", type="stock", xtb_available=xtb))
+    session.commit()
+
+
+def add_prices(session, inst_id, close, end):
+    close = np.asarray(close, dtype=float)
+    idx = pd.bdate_range(end=end, periods=len(close))
+    for d, c in zip(idx, close):
+        session.add(PriceDaily(instrument_id=inst_id, date=d.date(), open=c, high=c, low=c, close=c,
+                               adj_close=c, volume=1000.0))
+    session.commit()
+
+
+def dip_setup(session, end=TODAY):
+    add_inst(session)
+    add_prices(session, 1, dipped(), end)
+    session.add(FundamentalSnapshot(instrument_id=1, as_of=end, metrics=GOOD))
+    session.commit()
+
+
+def test_stale_instrument_skipped(session):
+    dip_setup(session, end=TODAY - timedelta(days=8))
+    assert evaluate_all(session, TODAY) == []
+    assert session.query(SignalEvent).count() == 0
+
+
+def test_dedupe_within_cooldown(session):
+    dip_setup(session)
+    first = evaluate_all(session, TODAY)
+    assert [e.detector for e in first].count("quality_dip") == 1
+    assert evaluate_all(session, TODAY + timedelta(days=1)) == []
+    # past the 14-day cooldown the signal may fire again (prices still fresh enough via later today)
+    add_prices(session, 1, [105.0] * 10, TODAY + timedelta(days=20))
+    again = evaluate_all(session, TODAY + timedelta(days=20))
+    assert any(e.detector == "quality_dip" for e in again)
+
+
+def test_payload_contains_after_tax_on_1000(session):
+    dip_setup(session)
+    ev = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
+    p = ev.payload
+    assert p["exit_target"] == 150.0 and p["instrument_id"] == 1
+    gain = 1000 * (150.0 / 105.0 - 1)
+    tp = TaxParams.from_settings(session)
+    tax = estimate_sale_tax(gain, TODAY, TODAY, 0.0, tp.other_income_eur, tp).tax_eur
+    assert p["after_tax_eur"] == pytest.approx(gain - tax, abs=0.01)
+    assert p["backtest"]["signals"] >= 0 and "hit_rate" in p["backtest"]
+    assert ev.score == p["score"] and p["reasons"]
+
+
+def test_allocation_drift_event_has_no_instrument(session):
+    add_inst(session)
+    add_prices(session, 1, [10.0] * 5, TODAY)
+    session.add_all([Bucket(key="a", name="A", target_pct=50, preferred_instrument_id=1),
+                     Bucket(key="b", name="B", target_pct=50)])
+    session.add(Trade(date=TODAY - timedelta(days=5), instrument_id=1, side="buy", qty=10, price=10,
+                      currency="EUR", bucket_tag="core"))
+    session.commit()
+    ev = [e for e in evaluate_all(session, TODAY) if e.detector == "allocation_drift"]
+    assert {e.payload["bucket_key"] for e in ev} == {"a", "b"}
+    assert all(e.instrument_id is None for e in ev)
+    assert evaluate_all(session, TODAY + timedelta(days=1)) == []
+
+
+def buy(session, tag, target=None, stop=None, buy_date=None):
+    t = Trade(date=buy_date or TODAY - timedelta(days=30), instrument_id=1, side="buy", qty=10, price=100,
+              currency="EUR", bucket_tag=tag, target_price=target, stop_price=stop)
+    session.add(t)
+    session.commit()
+    return t
+
+
+def test_target_hit_creates_sell_suggestion_for_opportunity_only(session):
+    add_inst(session)
+    core = buy(session, "core", target=110)
+    opp = buy(session, "opportunity", target=110)
+    events = monitor_positions(session, TODAY, lambda i: 120.0)
+    assert [e.detector for e in events] == ["position_target_hit"]
+    e = events[0]
+    assert e.score == 90 and e.payload["trade_id"] == opp.id != core.id
+    assert e.payload["estimated_tax_eur"] >= 0
+    assert monitor_positions(session, TODAY + timedelta(days=1), lambda i: 120.0) == []
+    assert monitor_positions(session, TODAY, lambda i: None) == []
+
+
+def test_stop_hit_mentions_days_to_tax_free(session):
+    add_inst(session)
+    opp = buy(session, "opportunity", target=200, stop=90, buy_date=TODAY - timedelta(days=340))
+    events = monitor_positions(session, TODAY, lambda i: 80.0)
+    assert [e.detector for e in events] == ["position_stop_hit"]
+    e = events[0]
+    assert e.score == 95 and e.payload["trade_id"] == opp.id
+    days = e.payload["days_to_tax_free"]
+    assert 0 < days <= 60
+    assert any(f"Tax-free in {days} days" in r and "selling now would cost" in r for r in e.payload["reasons"])
+
+
+def test_detector_exception_does_not_abort(session, monkeypatch):
+    dip_setup(session)
+    from app.signals import engine
+
+    class Boom:
+        def evaluate(self, ctx):
+            raise RuntimeError("x")
+
+    monkeypatch.setitem(engine.REGISTRY, "boom", Boom())
+    assert any(e.detector == "quality_dip" for e in evaluate_all(session, TODAY))
