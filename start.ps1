@@ -17,7 +17,20 @@ $python = Join-Path $backend '.venv/Scripts/python.exe'
 if (-not (Test-Path $python)) { throw "Backend venv missing: run 'python -m venv backend/.venv' and 'pip install -e backend[dev]'." }
 
 $hasFrontend = Test-Path $frontend
-if ($hasFrontend -and -not $Dev -and -not (Test-Path (Join-Path $frontend 'dist'))) {
+
+function Test-FrontendStale {
+    # True when frontend/dist is missing or older than any build input.
+    $built = Join-Path $frontend 'dist/index.html'
+    if (-not (Test-Path $built)) { return $true }
+    $builtAt = (Get-Item $built).LastWriteTimeUtc
+    $inputs = @(Get-ChildItem -Path (Join-Path $frontend 'src') -Recurse -File -ErrorAction SilentlyContinue)
+    $inputs += @(Get-ChildItem -Path $frontend -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -in @('index.html', 'package.json') -or $_.Name -like 'vite.config.*' })
+    return [bool]($inputs | Where-Object { $_.LastWriteTimeUtc -gt $builtAt } | Select-Object -First 1)
+}
+
+if ($hasFrontend -and -not $Dev -and (Test-FrontendStale)) {
+    Write-Host 'Frontend missing or older than its sources: building.'
     Push-Location $frontend
     try {
         npm ci

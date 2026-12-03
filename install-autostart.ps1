@@ -16,8 +16,9 @@ if ($Remove) {
 $shell = (Get-Command pwsh.exe -ErrorAction SilentlyContinue).Source
 if (-not $shell) { $shell = (Get-Command powershell.exe).Source }
 $script = Join-Path $PSScriptRoot 'start.ps1'
-$user = "$env:USERDOMAIN\$env:USERNAME"
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+# Fully qualified (DOMAIN\user or AzureAD\user); principal and trigger must name the same account.
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $action = New-ScheduledTaskAction -Execute $shell -WorkingDirectory $PSScriptRoot `
     -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$script`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
