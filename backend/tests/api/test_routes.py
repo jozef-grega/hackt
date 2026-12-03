@@ -218,6 +218,38 @@ def test_signals_list_patch_backtests(client, factory):
     assert "hit_rate" in bt[0] and "signals" in bt[0]
 
 
+def test_backtests_only_read_the_cache(client, factory):
+    from app.models import Setting
+    from app.signals.backtest import backtest_summary
+
+    bt = client.get("/api/backtests").json()
+    assert all(b["computed_at"] is None and b["signals"] is None for b in bt)
+    with factory() as s:
+        assert s.get(Setting, "backtest:quality_dip") is None  # GET did not compute
+        backtest_summary(s, "quality_dip")
+    row = next(b for b in client.get("/api/backtests").json() if b["detector"] == "quality_dip")
+    assert row["computed_at"] is not None and row["signals"] is not None
+
+
+def test_detector_param_change_invalidates_backtest_cache(client, factory):
+    from app.models import Setting
+    from app.signals.backtest import backtest_summary
+
+    with factory() as s:
+        backtest_summary(s, "quality_dip")
+        backtest_summary(s, "trend_breakout")
+    assert client.put("/api/settings", json={"notify_min_score": 70}).status_code == 200
+    with factory() as s:
+        assert s.get(Setting, "backtest:quality_dip") is not None  # unrelated key: cache kept
+    assert client.put("/api/settings", json={"quality_dip_drawdown_pct": 20}).status_code == 200
+    with factory() as s:
+        assert s.get(Setting, "backtest:quality_dip") is not None  # unchanged value: cache kept
+    assert client.put("/api/settings", json={"rsi_oversold": 25}).status_code == 200
+    with factory() as s:
+        assert s.get(Setting, "backtest:quality_dip") is None
+        assert s.get(Setting, "backtest:trend_breakout") is None
+
+
 def test_portfolio_trades_tax(client, factory):
     iid = _vwce(factory)
     _buy(client, iid, qty=10, price=100.0, d=TODAY - timedelta(days=400))

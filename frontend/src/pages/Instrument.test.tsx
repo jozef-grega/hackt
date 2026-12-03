@@ -22,6 +22,7 @@ const signal: Signal = {
 const backtest = (detector: string, label: string, signals: number, v: number | null): Backtest => ({
   detector, label, signals, first_date: signals ? "2019-01-02" : null, last_date: signals ? "2025-11-03" : null,
   hit_rate: { 21: v, 63: v, 126: v, 252: null }, avg_return: { 21: v && 0.02, 63: v && 0.04, 126: v && -0.01, 252: null },
+  computed_at: "2026-12-01T10:00:00",
 })
 
 vi.mock("@/lib/api", async (importOriginal) => ({

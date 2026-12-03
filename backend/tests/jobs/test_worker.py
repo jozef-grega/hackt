@@ -113,7 +113,7 @@ def test_scheduler_has_expected_jobs(sf):
     sched = worker.build_scheduler(sf)
     jobs = {j.id: j for j in sched.get_jobs()}
     assert set(jobs) == {"daily_update", "intraday_check", "weekly_backtest", "weekly_digest",
-                         "deposit_reminder", "morning_dispatch"}
+                         "deposit_reminder", "morning_dispatch", "backtest_refresh"}
 
     def fields(job):
         assert str(job.trigger.timezone) == "Europe/Bratislava"
@@ -251,3 +251,22 @@ def test_nightly_ideas_are_sent_at_morning_dispatch(sf, monkeypatch):
     with sf() as s:
         assert all(r.ok for r in s.scalars(select(NotificationLog)))
         assert s.get(SourceStatus, "job:notify").last_success is not None
+
+
+def test_refresh_missing_backtests_computes_only_missing(sf, monkeypatch):
+    computed = []
+    monkeypatch.setattr(worker, "cached_backtest",
+                        lambda s, key: None if key == "valuation_low" else ("cached", None))
+    monkeypatch.setattr(worker, "backtest_summary",
+                        lambda s, key, force=False: computed.append((key, force)))
+    worker.refresh_missing_backtests(sf)
+    assert computed == [("valuation_low", True)]
+
+
+def test_startup_first_run_backfills_then_forces_backtests(sf, monkeypatch):
+    monkeypatch.delenv("ADVISOR_SKIP_FIRST_RUN", raising=False)
+    order = []
+    monkeypatch.setattr(worker, "daily_update", lambda f, now, **kw: order.append(("daily", kw)))
+    monkeypatch.setattr(worker, "weekly_backtest", lambda f: order.append(("backtests", {})))
+    assert worker.startup(sf, TUESDAY) == "first_run"
+    assert order == [("daily", {"fundamentals": True}), ("backtests", {})]

@@ -18,6 +18,7 @@ from app.portfolio.tax import TaxParams, estimate_sale_tax, year_summary
 from app.signals.backtest import _load_prices, _to_json, backtest_summary
 from app.signals.base import InstrumentContext, SignalResult
 from app.signals.detectors import REGISTRY, BucketDrift, allocation_drift, tax_free_milestone
+from app.signals.params import detector_params
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ def _persist(session: Session, result: SignalResult, today: date, extra: dict) -
     return event
 
 
-def _context(session: Session, inst: Instrument, today: date) -> InstrumentContext | None:
+def _context(session: Session, inst: Instrument, today: date, params: dict) -> InstrumentContext | None:
     prices = _load_prices(session, inst.id)
     prices = prices[prices.index <= today]
     if prices.empty:
@@ -69,7 +70,7 @@ def _context(session: Session, inst: Instrument, today: date) -> InstrumentConte
                                           FundamentalSnapshot.as_of <= today)
         .order_by(FundamentalSnapshot.as_of.desc()).limit(1)
     ).first()
-    return InstrumentContext(inst, prices, dict(snap.metrics) if snap and snap.metrics else None, None, {})
+    return InstrumentContext(inst, prices, dict(snap.metrics) if snap and snap.metrics else None, None, params)
 
 
 def _drift_inputs(session: Session, today: date) -> list[BucketDrift]:
@@ -86,6 +87,7 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
     skip the portfolio-level detectors (tax-free milestone, allocation drift)."""
     analyst = analyst or NoopAnalyst()
     tax_params = TaxParams.from_settings(session)
+    params = detector_params(session)
     new: list[SignalEvent] = []
     backtests: dict[str, dict] = {}
 
@@ -97,7 +99,7 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
         last = last_price_date(session, inst.id)
         if last is None or last < today - timedelta(days=FRESH_DAYS):
             continue
-        ctx = _context(session, inst, today)
+        ctx = _context(session, inst, today, params)
         if ctx is None:
             continue
         for key, detector in REGISTRY.items():
@@ -108,7 +110,7 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
                 if _recent_event(session, key, today, lambda e, i=inst.id: e.instrument_id == i):
                     continue
                 if key not in backtests:
-                    backtests[key] = _to_json(backtest_summary(session, key))
+                    backtests[key] = _to_json(backtest_summary(session, key, params=params))
                 extra = {"after_tax_eur": _after_tax(session, result, today, tax_params),
                          "backtest": backtests[key]}
                 new.append(_persist(session, result, today, extra))
@@ -119,8 +121,8 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
         if only_instrument_ids is not None:
             portfolio_results, drift = [], []
         else:
-            portfolio_results = tax_free_milestone(holdings(session, today), today)
-            drift = allocation_drift(_drift_inputs(session, today))
+            portfolio_results = tax_free_milestone(holdings(session, today), today, params)
+            drift = allocation_drift(_drift_inputs(session, today), params)
     except Exception:
         log.exception("portfolio detectors failed")
         portfolio_results, drift = [], []

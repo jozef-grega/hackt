@@ -6,7 +6,7 @@ from app.api.deps import get_session
 from app.api.schemas import BacktestOut, InstrumentRef, SignalOut, SignalPatch
 from app.models import Instrument, SignalEvent
 from app.notify.policy import DETECTOR_LABELS
-from app.signals.backtest import backtest_summary
+from app.signals.backtest import cached_backtest
 from app.signals.detectors import REGISTRY
 
 router = APIRouter()
@@ -58,13 +58,20 @@ def patch_signal(signal_id: int, body: SignalPatch, session: Session = Depends(g
 
 @router.get("/backtests", response_model=list[BacktestOut])
 def backtests(session: Session = Depends(get_session)):
+    """Cached results only; the worker computes them. Missing -> computed_at/signals null."""
     out = []
     for key in REGISTRY:
-        r = backtest_summary(session, key)
+        label = DETECTOR_LABELS.get(key, key)
+        cached = cached_backtest(session, key)
+        if cached is None:
+            out.append(BacktestOut(detector=key, label=label, signals=None, hit_rate={}, avg_return={},
+                                   first_date=None, last_date=None, computed_at=None))
+            continue
+        computed_at, r = cached
         out.append(BacktestOut(
-            detector=key, label=DETECTOR_LABELS.get(key, key), signals=r.signals,
+            detector=key, label=label, signals=r.signals,
             hit_rate={str(h): v for h, v in r.hit_rate.items()},
             avg_return={str(h): v for h, v in r.avg_return.items()},
-            first_date=r.first_date, last_date=r.last_date,
+            first_date=r.first_date, last_date=r.last_date, computed_at=computed_at,
         ))
     return out

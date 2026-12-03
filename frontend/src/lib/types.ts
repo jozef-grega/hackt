@@ -166,12 +166,14 @@ export interface PricePoint {
 export interface Backtest {
   detector: string
   label: string
-  signals: number
+  /** null until the worker has computed this backtest (see `computed_at`). */
+  signals: number | null
   /** Keyed by horizon in trading days: "21", "63", "126", "252". */
   hit_rate: Record<string, number | null>
   avg_return: Record<string, number | null>
   first_date: ISODate | null
   last_date: ISODate | null
+  computed_at: ISODateTime | null
 }
 
 export type BucketTag = "core" | "opportunity"

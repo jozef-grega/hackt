@@ -13,6 +13,8 @@ from app.db import get_setting, set_setting
 from app.models import Bucket, BucketMember, Instrument, Setting
 from app.notify.policy import send_test
 from app.seed.loader import apply_risk_profile
+from app.signals.backtest import invalidate_backtests
+from app.signals.params import DETECTOR_PARAM_KEYS
 
 router = APIRouter()
 
@@ -107,8 +109,11 @@ def put_settings(body: dict, session: Session = Depends(get_session)) -> dict:
     errors = [e for k, v in body.items() if (e := validate_setting(k, v))]
     if errors:
         raise HTTPException(422, "; ".join(errors))
+    params_changed = any(k in DETECTOR_PARAM_KEYS and get_setting(session, k) != v for k, v in body.items())
     for key, value in body.items():
         set_setting(session, key, value)
+    if params_changed:
+        invalidate_backtests(session)  # the worker recomputes missing backtests (see README)
     session.commit()
     return effective_settings(session)
 

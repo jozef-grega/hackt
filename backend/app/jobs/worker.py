@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -25,7 +26,7 @@ from app.models import Bucket, Instrument, PriceDaily, SignalEvent, SourceStatus
 from app.notify.policy import build_channels, dispatch, send_deposit_reminder, send_weekly_digest
 from app.portfolio.lots import _minor_ids, build_lots
 from app.seed.loader import apply_risk_profile, seed_universe
-from app.signals.backtest import backtest_summary
+from app.signals.backtest import backtest_summary, cached_backtest
 from app.signals.detectors import REGISTRY
 from app.signals.engine import evaluate_all, monitor_positions
 
@@ -36,6 +37,7 @@ TZ = ZoneInfo("Europe/Bratislava")
 # skips 15:00 and 22:30 (single trigger, window enforced in intraday_check).
 INTRADAY_START = (15, 30)
 INTRADAY_END = (22, 0)
+BACKTEST_REFRESH_MINUTES = 10
 
 
 def _utcnow() -> datetime:
@@ -222,6 +224,20 @@ def weekly_backtest(session_factory: sessionmaker) -> None:
                 log.exception("backtest recompute failed for %s", key)
 
 
+def refresh_missing_backtests(session_factory: sessionmaker) -> None:
+    """Compute backtests that have no cached result, e.g. after a detector-parameter change in
+    Settings (PUT /settings deletes the cache). Runs every BACKTEST_REFRESH_MINUTES."""
+    with session_factory() as s:
+        for key in REGISTRY:
+            if cached_backtest(s, key) is not None:
+                continue
+            try:
+                backtest_summary(s, key, force=True)
+            except Exception:
+                s.rollback()
+                log.exception("backtest compute failed for %s", key)
+
+
 def weekly_digest(session_factory: sessionmaker, now: datetime) -> None:
     with session_factory() as s:
         send_weekly_digest(s, build_channels(s), now)
@@ -249,7 +265,7 @@ def build_scheduler(session_factory: sessionmaker) -> BackgroundScheduler:
     def cron(**fields) -> CronTrigger:
         return CronTrigger(timezone=TZ, **fields)
 
-    def add(job_id: str, fn: Callable, trigger: CronTrigger, with_now: bool = True) -> None:
+    def add(job_id: str, fn: Callable, trigger, with_now: bool = True) -> None:
         def run() -> None:
             _safe(fn, session_factory, *((_now(),) if with_now else ()))
 
@@ -261,6 +277,8 @@ def build_scheduler(session_factory: sessionmaker) -> BackgroundScheduler:
     add("weekly_digest", weekly_digest, cron(day_of_week="sun", hour=18, minute=0))
     add("deposit_reminder", deposit_reminder, cron(day=1, hour=9, minute=0))
     add("morning_dispatch", morning_dispatch, cron(hour=7, minute=35))
+    add("backtest_refresh", refresh_missing_backtests,
+        IntervalTrigger(minutes=BACKTEST_REFRESH_MINUTES, timezone=TZ), with_now=False)
     return sched
 
 
@@ -275,13 +293,21 @@ def ensure_seeded(session_factory: sessionmaker) -> bool:
         return True
 
 
-def run_worker() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    session_factory = init_db()
+def startup(session_factory: sessionmaker, now: datetime) -> str | None:
+    """Work done once when the worker starts. Returns what ran ("first_run") or None."""
     first_run = ensure_seeded(session_factory)
     if first_run and os.environ.get("ADVISOR_SKIP_FIRST_RUN") != "1":
         log.info("first run: backfilling data")
-        daily_update(session_factory, _now(), fundamentals=True)
+        daily_update(session_factory, now, fundamentals=True)
+        weekly_backtest(session_factory)  # recompute on the full history just backfilled
+        return "first_run"
+    return None
+
+
+def run_worker() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    session_factory = init_db()
+    startup(session_factory, _now())
     sched = build_scheduler(session_factory)
     sched.start()
     log.info("worker started: %s", ", ".join(j.id for j in sched.get_jobs()))

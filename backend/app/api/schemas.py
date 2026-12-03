@@ -146,11 +146,12 @@ class PricePoint(BaseModel):
 class BacktestOut(BaseModel):
     detector: str
     label: str
-    signals: int
+    signals: int | None  # None: not computed yet
     hit_rate: dict[str, float | None]
     avg_return: dict[str, float | None]
     first_date: date | None
     last_date: date | None
+    computed_at: datetime | None
 
 
 class LotOut(BaseModel):

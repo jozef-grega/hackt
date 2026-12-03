@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.db import init_db
+from app.db import init_db, set_setting
 from app.models import Bucket, FundamentalSnapshot, Instrument, PriceDaily, SignalEvent, Trade
 from app.portfolio.tax import TaxParams, estimate_sale_tax
 from app.signals.engine import evaluate_all, monitor_positions
@@ -149,3 +149,37 @@ def test_noop_analyst_adds_no_note(session):
     dip_setup(session)
     events = evaluate_all(session, TODAY)
     assert events and all("analyst_note" not in e.payload for e in events)
+
+
+def test_detector_thresholds_come_from_settings(session):
+    dip_setup(session)
+    set_setting(session, "quality_dip_drawdown_pct", 35)  # the fixture dips 30 %
+    session.commit()
+    assert not any(e.detector == "quality_dip" for e in evaluate_all(session, TODAY))
+    set_setting(session, "quality_dip_drawdown_pct", 25)
+    session.commit()
+    dip = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
+    assert dip.score == pytest.approx(50 + (30 - 25) * 2.5)
+
+
+def test_drift_threshold_from_settings(session):
+    add_inst(session)
+    add_prices(session, 1, [10.0] * 5, TODAY)
+    session.add_all([Bucket(key="a", name="A", target_pct=50, preferred_instrument_id=1),
+                     Bucket(key="b", name="B", target_pct=50)])
+    session.add(Trade(date=TODAY - timedelta(days=5), instrument_id=1, side="buy", qty=10, price=10,
+                      currency="EUR", bucket_tag="core"))
+    set_setting(session, "drift_threshold_pp", 60)  # actual drift is 50 pp
+    session.commit()
+    assert not any(e.detector == "allocation_drift" for e in evaluate_all(session, TODAY))
+
+
+def test_tax_free_window_from_settings(session):
+    add_inst(session)
+    add_prices(session, 1, [120.0] * 5, TODAY)
+    # becomes tax-free in ~45 days: outside the default 30-day window, inside a 60-day one
+    buy(session, "core", buy_date=TODAY - timedelta(days=365 - 44))
+    assert not any(e.detector == "tax_free_milestone" for e in evaluate_all(session, TODAY))
+    set_setting(session, "tax_free_approaching_days", 60)
+    session.commit()
+    assert any(e.detector == "tax_free_milestone" for e in evaluate_all(session, TODAY + timedelta(days=1)))

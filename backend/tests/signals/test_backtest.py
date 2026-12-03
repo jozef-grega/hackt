@@ -3,9 +3,10 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
 
-from app.db import init_db
+from app.db import init_db, set_setting
 from app.models import Instrument, PriceDaily, Setting
-from app.signals.backtest import backtest_detector, backtest_summary
+from app.signals import backtest as bt_mod
+from app.signals.backtest import backtest_detector, backtest_summary, cached_backtest
 from app.signals.base import SignalResult
 from tests.signals.test_detectors import frame, inst
 
@@ -84,3 +85,30 @@ def test_summary_caches_and_force():
         row.value = {"computed_at": stale, "result": {**row.value["result"], "signals": 99}}
         s.commit()
         assert backtest_summary(s, "quality_dip").signals == r1.signals  # expired -> recompute
+
+
+def test_summary_uses_detector_params_from_settings(monkeypatch):
+    seen = []
+
+    class ParamSpy(Spy):
+        def evaluate(self, ctx):
+            seen.append(dict(ctx.params))
+            return None
+
+    monkeypatch.setitem(bt_mod.REGISTRY, "spy", ParamSpy())
+    with init_db("sqlite://")() as s:
+        _seed(s)
+        set_setting(s, "rsi_oversold", 25)
+        s.commit()
+        backtest_summary(s, "spy")
+    assert seen and all(p["rsi_oversold"] == 25 and p["quality_dip_drawdown_pct"] == 20 for p in seen)
+
+
+def test_cached_backtest_never_computes():
+    with init_db("sqlite://")() as s:
+        _seed(s)
+        assert cached_backtest(s, "quality_dip") is None
+        assert s.get(Setting, "backtest:quality_dip") is None
+        r = backtest_summary(s, "quality_dip")
+        computed_at, cached = cached_backtest(s, "quality_dip")
+        assert cached.signals == r.signals and computed_at.tzinfo is not None

@@ -14,7 +14,7 @@ const HORIZONS = [
 const TONE = { gain: "text-gain", loss: "text-loss", neutral: "text-muted-foreground" }
 
 function hasHistory(b: Backtest): boolean {
-  return b.signals > 0 && HORIZONS.some((h) => b.hit_rate[h.key] != null)
+  return (b.signals ?? 0) > 0 && HORIZONS.some((h) => b.hit_rate[h.key] != null)
 }
 
 function Cell({ hit, avg }: { hit: number | null | undefined; avg: number | null | undefined }) {
@@ -65,8 +65,12 @@ export function BacktestTable({ backtests, highlight = [] }: BacktestTableProps)
                     ? `${formatDate(b.first_date)} – ${formatDate(b.last_date)}` : "No signals yet"}
                 </span>
               </th>
-              <td className="px-3 py-2.5 text-right tabular">{b.signals}</td>
-              {hasHistory(b) ? (
+              <td className="px-3 py-2.5 text-right tabular">{b.signals ?? "–"}</td>
+              {b.computed_at === null ? (
+                <td colSpan={HORIZONS.length} className="px-4 py-2.5 text-right text-muted-foreground sm:pr-5">
+                  Backtest not computed yet
+                </td>
+              ) : hasHistory(b) ? (
                 HORIZONS.map((h) => <Cell key={h.key} hit={b.hit_rate[h.key]} avg={b.avg_return[h.key]} />)
               ) : (
                 <td colSpan={HORIZONS.length} className="px-4 py-2.5 text-right text-muted-foreground sm:pr-5">

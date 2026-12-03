@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.analytics.indicators import forward_returns
@@ -11,6 +11,7 @@ from app.db import set_setting
 from app.models import Instrument, PriceDaily, Setting
 from app.signals.base import Detector, InstrumentContext
 from app.signals.detectors import REGISTRY
+from app.signals.params import detector_params
 
 HORIZONS = (21, 63, 126, 252)
 MIN_HISTORY = 252
@@ -94,15 +95,32 @@ def _from_json(d: dict) -> BacktestResult:
                           _d(d["first_date"]), _d(d["last_date"]))
 
 
-def backtest_summary(session: Session, detector_key: str, force: bool = False,
-                     step_days: int = 5) -> BacktestResult:
-    key = f"backtest:{detector_key}"
-    row = session.get(Setting, key)
-    if row is not None and not force:
-        computed = datetime.fromisoformat(row.value["computed_at"])
-        if datetime.now(timezone.utc) - computed < CACHE_TTL:
-            return _from_json(row.value["result"])
+CACHE_PREFIX = "backtest:"
 
+
+def cached_backtest(session: Session, detector_key: str) -> tuple[datetime, BacktestResult] | None:
+    """The cached result and when it was computed (any age), or None. Never computes."""
+    row = session.get(Setting, CACHE_PREFIX + detector_key)
+    if row is None:
+        return None
+    return datetime.fromisoformat(row.value["computed_at"]), _from_json(row.value["result"])
+
+
+def invalidate_backtests(session: Session) -> None:
+    """Drop every cached backtest (detector parameters changed). Caller commits."""
+    session.execute(delete(Setting).where(Setting.key.like(CACHE_PREFIX + "%")))
+
+
+def backtest_summary(session: Session, detector_key: str, force: bool = False,
+                     step_days: int = 5, params: dict | None = None) -> BacktestResult:
+    """Cached pooled backtest over all XTB instruments, run with the detector params from Settings
+    (or `params`). Recomputed when missing, older than CACHE_TTL, or forced."""
+    cached = None if force else cached_backtest(session, detector_key)
+    if cached is not None and datetime.now(timezone.utc) - cached[0] < CACHE_TTL:
+        return cached[1]
+
+    params = detector_params(session) if params is None else params
+    key = CACHE_PREFIX + detector_key
     detector = REGISTRY[detector_key]
     fired: list[dict[int, float | None]] = []
     first = last = None
@@ -111,7 +129,7 @@ def backtest_summary(session: Session, detector_key: str, force: bool = False,
         prices = _load_prices(session, inst.id)
         if len(prices) < MIN_HISTORY:
             continue
-        fired += _scan(detector, prices, inst, {}, step_days)
+        fired += _scan(detector, prices, inst, params, step_days)
         first = prices.index[0] if first is None else min(first, prices.index[0])
         last = prices.index[-1] if last is None else max(last, prices.index[-1])
     hit, avg = _aggregate(fired)  # pooled observations == weighted by valid observation count
