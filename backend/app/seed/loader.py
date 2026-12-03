@@ -11,8 +11,10 @@ from app.models import Bucket, BucketMember, Instrument
 SEED_FILE = Path(__file__).parent / "instruments.json"
 _FIELDS = (
     "yahoo_symbol", "stooq_symbol", "name", "exchange", "currency", "quote_unit", "type",
-    "domicile", "ucits", "xtb_available", "accumulating", "ter", "theme", "tags",
+    "domicile", "accumulating", "ter", "theme",
 )
+# User-verifiable fields: set on first insert only, never overwritten on re-seed.
+_INSERT_ONLY_FIELDS = ("ucits", "xtb_available", "tags")
 
 
 def _load() -> dict:
@@ -26,6 +28,9 @@ def seed_universe(session: Session) -> int:
         inst = session.scalar(select(Instrument).where(Instrument.symbol == item["symbol"]))
         if inst is None:
             inst = Instrument(symbol=item["symbol"])
+            for f in _INSERT_ONLY_FIELDS:
+                if f in item:
+                    setattr(inst, f, item[f])
             session.add(inst)
         for f in _FIELDS:
             if f in item:

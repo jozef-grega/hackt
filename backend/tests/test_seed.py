@@ -39,3 +39,21 @@ def test_apply_risk_profile_balanced():
         assert sum(b.target_pct for b in buckets.values()) == 100
         assert buckets["world"].preferred_instrument_id is not None
         assert get_setting(s, "opportunity_cap_pct") == 20
+
+
+def test_reseed_preserves_user_xtb_flag_and_tags():
+    with _session() as s:
+        seed_universe(s)
+        s.commit()
+        inst = s.scalar(select(Instrument).where(Instrument.symbol == "AAPL"))
+        inst.xtb_available = False
+        inst.tags = []
+        inst.name = "stale name"
+        inst.ter = 9.9
+        s.commit()
+        seed_universe(s)
+        s.commit()
+        inst = s.scalar(select(Instrument).where(Instrument.symbol == "AAPL"))
+        assert inst.xtb_available is False
+        assert inst.tags == []
+        assert inst.name == "Apple Inc."
