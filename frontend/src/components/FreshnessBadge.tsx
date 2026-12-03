@@ -46,8 +46,12 @@ export function FreshnessBadge({ dataAsOf, sources = [], compact = false, now, c
   const failures = failed.map(
     (s) => `${s.source} failed ${formatDateTime(s.last_failure)}${s.last_error ? `: ${s.last_error}` : ""}`)
   const title = [headline, ...details, ...failures].join("\n")
-  // Compact shows one line: the date when all is well, otherwise the most important problem.
-  const compactText = state === "fresh" || (!failed.length && !dataAsOf) ? headline : details[0]
+  // Compact is one line, and still always shows the data date.
+  const date = dataAsOf ? formatDate(dataAsOf) : "no data"
+  const compactText =
+    state === "failed" ? `Source failed, ${date}`
+      : state === "stale" ? (dataAsOf ? `Stale, ${date}` : headline)
+        : headline
 
   return (
     <div

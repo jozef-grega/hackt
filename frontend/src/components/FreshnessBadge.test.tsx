@@ -72,4 +72,33 @@ describe("FreshnessBadge", () => {
     )
     expect(screen.getByRole("status")).toHaveAttribute("data-state", "failed")
   })
+
+  describe("compact", () => {
+    it("keeps the data date visible when stale", () => {
+      render(<FreshnessBadge compact dataAsOf="2026-11-25" now={NOW} />)
+      const badge = screen.getByRole("status")
+      expect(badge).toHaveAttribute("data-state", "stale")
+      expect(badge).toHaveTextContent(/stale/i)
+      expect(badge).toHaveTextContent("25. 11. 2026")
+    })
+
+    it("keeps the data date visible when a source failed", () => {
+      render(
+        <FreshnessBadge
+          compact
+          dataAsOf="2026-12-02"
+          now={NOW}
+          sources={[{ source: "yahoo", last_success: null, last_failure: "2026-12-02T22:30:00", last_error: "timeout" }]}
+        />,
+      )
+      const badge = screen.getByRole("status")
+      expect(badge).toHaveTextContent(/source failed/i)
+      expect(badge).toHaveTextContent("2. 12. 2026")
+    })
+
+    it("shows the date when fresh", () => {
+      render(<FreshnessBadge compact dataAsOf="2026-12-02" now={NOW} />)
+      expect(screen.getByRole("status")).toHaveTextContent("Data as of 2. 12. 2026")
+    })
+  })
 })

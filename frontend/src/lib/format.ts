@@ -6,8 +6,9 @@ const eurSigned = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "
 
 type Num = number | null | undefined
 
+/** Null, undefined, NaN and ±Infinity all render as a dash. */
 function missing(n: Num): n is null | undefined {
-  return n === null || n === undefined || Number.isNaN(n)
+  return n === null || n === undefined || !Number.isFinite(n)
 }
 
 /** `1 234,50 €` (sk-SK; separators are non-breaking spaces). */
@@ -41,11 +42,18 @@ export function formatNumber(n: Num, digits = 2): string {
   return new Intl.NumberFormat(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
 }
 
-/** Parse an API date. `YYYY-MM-DD` is read as a local calendar day, not UTC midnight. */
+/** A date-time string without `Z` or a `±hh:mm` offset. */
+const NAIVE_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
+
+/**
+ * Parse an API date. `YYYY-MM-DD` is a local calendar day (not UTC midnight); a date-time
+ * without an offset is UTC, because the backend stores and sends naive UTC timestamps.
+ */
 export function parseDate(d: string | Date): Date {
   if (d instanceof Date) return d
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d)
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(d)
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return new Date(NAIVE_DATETIME.test(d) ? `${d.replace(" ", "T")}Z` : d)
 }
 
 const dateFmt = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "numeric", year: "numeric" })
