@@ -59,10 +59,20 @@ def _pick(b: BucketState, alt_margin: float) -> tuple[Candidate, str]:
 def plan_deposit(
     amount_eur: float, buckets: list[BucketState], min_order_eur: float, alt_margin: float
 ) -> list[PlanLine]:
+    return _plan(amount_eur, buckets, min_order_eur, alt_margin)[0]
+
+
+def _plan(
+    amount_eur: float, buckets: list[BucketState], min_order_eur: float, alt_margin: float
+) -> tuple[list[PlanLine], list[str]]:
+    """Returns the lines plus one note per bucket that got nothing, saying why."""
     if amount_eur <= 0:
         raise ValueError("deposit amount must be positive")
     if not buckets:
-        return []
+        return [], []
+    label_of = {b.key: b.name or b.key for b in buckets}
+    why_none: dict[str, str] = {}
+    merged_into: dict[str, str] = {}
     total_pct = sum(b.target_pct for b in buckets)
     if total_pct <= 0:
         raise ValueError("bucket targets must sum to more than zero")
@@ -76,8 +86,16 @@ def plan_deposit(
         alloc = {k: gap[k] + (amount_eur - gap_sum) * target[k] for k in gap}
 
     if amount_eur < min_order_eur:
-        alloc = {max(gap, key=lambda k: (gap[k], target[k])): amount_eur}
+        winner = max(gap, key=lambda k: (gap[k], target[k]))
+        alloc = {winner: amount_eur}
+        for k in gap:
+            if k != winner:
+                why_none[k] = (f"deposit below the EUR {min_order_eur:g} minimum order, "
+                               f"all of it went to {label_of[winner]}")
     else:
+        for k, v in alloc.items():
+            if v <= 0:
+                why_none[k] = "already at or above target"
         alloc = {k: v for k, v in alloc.items() if v > 0}
         while len(alloc) > 1:
             small = [k for k, v in alloc.items() if v < min_order_eur]
@@ -86,6 +104,12 @@ def plan_deposit(
             k = min(small, key=lambda x: alloc[x])
             largest = max((x for x in alloc if x != k), key=lambda x: alloc[x])
             alloc[largest] += alloc.pop(k)
+            merged_into[k] = largest
+
+    for k, into in merged_into.items():
+        while into not in alloc:
+            into = merged_into[into]
+        why_none[k] = f"below the EUR {min_order_eur:g} minimum order, merged into {label_of[into]}"
 
     amounts = {k: round(v, 2) for k, v in alloc.items()}
     largest = max(amounts, key=lambda k: amounts[k])
@@ -101,7 +125,9 @@ def plan_deposit(
         head = (f"{label} is {under_pp:.1f} pp under target" if under_pp > 0.05
                 else f"{label} is at or above target; split by target weight")
         lines.append(PlanLine(b.key, cand.instrument_id, cand.symbol, amounts[b.key], f"{head}; {why}"))
-    return lines
+    notes = [f"{label_of[b.key]}: nothing allocated this time ({why_none[b.key]})"
+             for b in buckets if b.key in why_none]
+    return lines, notes
 
 
 def _cheapness(session: Session, inst_id: int) -> tuple[float | None, date | None]:
@@ -176,9 +202,6 @@ def plan_deposit_for(session: Session, amount_eur: float) -> DepositPlan:
 
     min_order = float(get_setting(session, "min_order_eur"))
     margin = float(get_setting(session, "deposit_cheapness_margin"))
-    lines = plan_deposit(amount_eur, states, min_order, margin)
-    if len(lines) < len(states):
-        left = sorted({s.key for s in states} - {ln.bucket_key for ln in lines})
-        notes.append("nothing allocated this time to: " + ", ".join(left)
-                     + f" (a share below the minimum order of EUR {min_order:g} was merged into the largest line)")
+    lines, why = _plan(amount_eur, states, min_order, margin)
+    notes.extend(why)
     return DepositPlan(lines, newest or date.today(), notes)

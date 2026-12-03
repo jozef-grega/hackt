@@ -4,7 +4,7 @@ import pytest
 
 from app.db import init_db
 from app.models import Bucket, BucketMember, Instrument, PriceDaily, Trade
-from app.portfolio.splitter import BucketState, Candidate, plan_deposit, plan_deposit_for
+from app.portfolio.splitter import BucketState, Candidate, _plan, plan_deposit, plan_deposit_for
 
 
 def B(key, pct, core, pref_ch=None, alts=()):
@@ -63,6 +63,22 @@ def test_nonpositive_raises():
         plan_deposit(0, balanced(), 25, 15)
 
 
+def test_notes_overweight_bucket_is_not_called_merged():
+    _, notes = _plan(100, balanced((700, 200, 100)), 25, 15)
+    assert notes == ["world: nothing allocated this time (already at or above target)"]
+
+
+def test_notes_merge_case():
+    _, notes = _plan(100, balanced(), 25, 15)
+    assert notes == ["tech: nothing allocated this time (below the EUR 25 minimum order, merged into world)"]
+
+
+def test_notes_below_min_order_single_line():
+    _, notes = _plan(10, balanced((600, 200, 200)), 25, 15)
+    assert "world: nothing allocated this time (deposit below the EUR 25 minimum order, all of it went to nasdaq100)" in notes
+    assert not any("merged" in n for n in notes)
+
+
 @pytest.fixture
 def session():
     return init_db("sqlite://")()
@@ -93,14 +109,29 @@ def test_opportunity_holdings_ignored(session):
     assert plan.as_of == date(2025, 1, 2)
 
 
-def test_unpriced_holding_and_unavailable_alternative(session):
+def test_unpriced_holding_noted(session):
     _inst(session, 1, "VWCE")
-    _inst(session, 2, "EUNL", xtb_available=False)
     session.add(Bucket(id=1, key="world", name="World", target_pct=100, preferred_instrument_id=1))
-    session.add(BucketMember(bucket_id=1, instrument_id=2))
     session.add(Trade(id=1, date=date(2025, 1, 2), instrument_id=1, side="buy", qty=1, price=10,
                       currency="EUR"))
     session.commit()
     plan = plan_deposit_for(session, 500)
     assert plan.lines[0].symbol == "VWCE"
     assert "no recent price for VWCE; its value was ignored" in plan.notes
+
+
+def test_unavailable_alternative_never_chosen_even_if_much_cheaper(session):
+    _inst(session, 1, "VWCE")
+    _inst(session, 2, "EUNL", xtb_available=False)
+    session.add(Bucket(id=1, key="world", name="World", target_pct=100, preferred_instrument_id=1))
+    session.add(BucketMember(bucket_id=1, instrument_id=2))
+    start = date(2024, 1, 1)
+    for i in range(300):
+        d = date.fromordinal(start.toordinal() + i)
+        session.add(PriceDaily(instrument_id=1, date=d, close=100.0 + i))  # rising: expensive
+        session.add(PriceDaily(instrument_id=2, date=d, close=100.0 if i < 250 else 40.0))  # crashed
+    session.commit()
+    from app.portfolio.splitter import _cheapness
+    assert _cheapness(session, 2)[0] - _cheapness(session, 1)[0] >= 15  # would win if it were a candidate
+    plan = plan_deposit_for(session, 500)
+    assert plan.lines[0].symbol == "VWCE" and "EUNL" not in plan.lines[0].reason
