@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "react-router"
 import { Inbox, LayoutDashboard, Settings2, Telescope, Wallet } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Disclaimer } from "@/components/Disclaimer"
+import { PageBoundary } from "@/components/PageBoundary"
 import { FreshnessBadge } from "@/components/FreshnessBadge"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { useDashboard, useSignals } from "@/hooks/queries"
@@ -177,7 +178,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <div className="flex min-w-0 flex-col">
         <main id="main" className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 pt-6 pb-8 sm:px-6 lg:px-10 lg:pt-10">
           {dashboard.isError && <ServerNotice onRetry={() => void dashboard.refetch()} />}
-          {children ?? <Outlet />}
+          {children ?? <PageBoundary resetKey={pathname}><Outlet /></PageBoundary>}
         </main>
         <footer className="mx-auto w-full max-w-6xl px-4 pb-24 sm:px-6 lg:px-10 lg:pb-8">
           <Disclaimer className="border-t pt-4" />

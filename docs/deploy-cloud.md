@@ -50,6 +50,10 @@ volumes:
   advisor-data:
 ```
 
+The example `CMD` starts the worker in the background of the same shell, so nothing restarts it if it
+crashes. For real use, run the worker as a second compose service (same image and volume, command
+`python -m app.jobs.worker`) or use a small supervisor such as `tini` with `s6`/`supervisord`.
+
 Code changes needed first (not done yet):
 
 - The data folder is currently fixed to `<repo>/data` (`backend/app/config.py`). Add an environment
@@ -90,14 +94,17 @@ is ever misconfigured.
 1. **App login.** Add a passkey (WebAuthn) or TOTP login to the API, with sessions and rate limiting.
    Today every endpoint is open to whoever can reach the port.
 2. **HTTPS only.** Terminate TLS at Tailscale, Cloudflare or a reverse proxy; redirect or refuse plain HTTP.
-3. **Secrets.** Keep API keys, the ntfy topic and any server address in environment variables or the
-   platform's secret store. Never put them in git or in the image.
+3. **Secrets.** Keep API keys (for example a future Claude key) in environment variables or the
+   platform's secret store. Never put them in git or in the image. The ntfy topic is not an environment
+   variable: it lives in the database's Settings table, so it is protected by the encrypted backups and
+   by access to the database volume. Treat the volume like a secret.
 4. **Encrypted nightly backups.** Take a consistent copy of the database, encrypt it, and store it off the
    server:
 
    ```sh
    sqlite3 /data/advisor.db ".backup '/tmp/advisor.db'"
    age -r "$BACKUP_PUBLIC_KEY" -o "advisor-$(date +%F).db.age" /tmp/advisor.db
+   rm -f /tmp/advisor.db   # never leave the plaintext copy behind
    ```
 
    Keep 30 days, and test a restore at least once. Your trade log is the data you cannot rebuild.

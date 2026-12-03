@@ -38,6 +38,9 @@ cd ..
 pwsh ./start.ps1
 ```
 
+If the built web page (`frontend/dist`) is missing, `start.ps1` runs `npm ci` and the build for you first,
+which takes a minute.
+
 Then open <http://127.0.0.1:8000> in your browser. Press Ctrl+C in the window to stop it.
 
 **The very first start downloads about 10 years of prices for every instrument in the starting list.**
