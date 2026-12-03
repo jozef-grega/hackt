@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analytics.cheapness import cheapness_score
+from app.data.fundamentals import pe_history
 from app.data.prices import is_stale
 from app.db import get_setting
 from app.models import Bucket, BucketMember, FundamentalSnapshot, Instrument, PriceDaily
@@ -145,7 +146,7 @@ def _cheapness(session: Session, inst_id: int) -> tuple[float | None, date | Non
         .order_by(FundamentalSnapshot.as_of.desc()).limit(1)
     ).first()
     pe_now = (snap.metrics or {}).get("pe_ttm") if snap else None
-    return cheapness_score(series, None, pe_now).score, rows[-1].date
+    return cheapness_score(series, pe_history(session, inst_id), pe_now).score, rows[-1].date
 
 
 def core_value_by_bucket(

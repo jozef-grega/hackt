@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.analyst.base import Analyst, NoopAnalyst
+from app.data.fundamentals import pe_history
 from app.data.fx import normalise_quote, to_eur
 from app.data.prices import last_price_date
 from app.db import get_setting
@@ -70,7 +71,8 @@ def _context(session: Session, inst: Instrument, today: date, params: dict) -> I
                                           FundamentalSnapshot.as_of <= today)
         .order_by(FundamentalSnapshot.as_of.desc()).limit(1)
     ).first()
-    return InstrumentContext(inst, prices, dict(snap.metrics) if snap and snap.metrics else None, None, params)
+    return InstrumentContext(inst, prices, dict(snap.metrics) if snap and snap.metrics else None,
+                             pe_history(session, inst.id, today), params)
 
 
 def _drift_inputs(session: Session, today: date) -> list[BucketDrift]:

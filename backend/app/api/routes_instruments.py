@@ -13,6 +13,7 @@ from app.analytics.indicators import rsi, sma
 from app.api.deps import get_price_source, get_symbol_info, get_session
 from app.api.schemas import (InstrumentCreate, InstrumentDetail, InstrumentPatch, InstrumentRow,
                              PricePoint)
+from app.data.fundamentals import pe_history
 from app.data.prices import is_stale, refresh_prices
 from app.data.sources import PriceSource, SourceError
 from app.models import FundamentalSnapshot, Instrument, PriceDaily, SignalEvent
@@ -47,10 +48,19 @@ def _latest_snapshot(session: Session, instrument_id: int) -> FundamentalSnapsho
     ).first()
 
 
-def _cheapness(session: Session, instrument_id: int, series: pd.Series):
+def _cheapness(session: Session, instrument_id: int, series: pd.Series, history: pd.Series | None = None):
     snap = _latest_snapshot(session, instrument_id)
     pe_now = (snap.metrics or {}).get("pe_ttm") if snap else None
-    return cheapness_score(series, None, pe_now)
+    if history is None:
+        history = pe_history(session, instrument_id)
+    return cheapness_score(series, history, pe_now)
+
+
+def _pe_span(history: pd.Series | None) -> dict | None:
+    if history is None or history.empty:
+        return None
+    return {"from": history.index[0].date().isoformat(), "to": history.index[-1].date().isoformat(),
+            "points": int(len(history))}
 
 
 @router.get("/instruments", response_model=list[InstrumentRow])
@@ -106,11 +116,13 @@ def _detail(session: Session, inst: Instrument) -> InstrumentDetail:
     df = _price_frame(session, inst.id)
     snap = _latest_snapshot(session, inst.id)
     last = None if df.empty else df["date"].iloc[-1]
+    history = pe_history(session, inst.id)
     if df.empty:
         cheap = {"score": None, "components": {}, "price_only": True}
     else:
-        r = _cheapness(session, inst.id, _adj_series(df))
+        r = _cheapness(session, inst.id, _adj_series(df), history)
         cheap = {"score": r.score, "components": r.components, "price_only": r.price_only}
+    cheap["pe_history"] = _pe_span(history)
     return InstrumentDetail(
         id=inst.id, symbol=inst.symbol, yahoo_symbol=inst.yahoo_symbol, name=inst.name,
         exchange=inst.exchange, currency=inst.currency, type=inst.type, domicile=inst.domicile,

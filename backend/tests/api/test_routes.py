@@ -542,3 +542,44 @@ def test_refresh_endpoint_starts_background_update_and_guards(client, monkeypatc
     monkeypatch.setattr(manual, "start_refresh", lambda factory, **kw: False)
     r = client.post("/api/refresh")
     assert r.status_code == 409 and "already running" in r.json()["detail"]
+
+
+def test_instrument_cheapness_uses_pe_history_and_shows_span(client, factory):
+    iid = _vwce(factory)
+    with factory() as s:
+        for k in range(10):
+            s.add(FundamentalSnapshot(instrument_id=iid, as_of=TODAY - timedelta(days=1000 - k * 100),
+                                      metrics={"pe_ttm": 20.0 + k}))
+        s.add(FundamentalSnapshot(instrument_id=iid, as_of=TODAY, metrics={"pe_ttm": 21.0}))
+        s.commit()
+    cheap = client.get(f"/api/instruments/{iid}").json()["cheapness"]
+    assert "pe" in cheap["components"] and cheap["price_only"] is False
+    assert cheap["pe_history"] == {"from": (TODAY - timedelta(days=1000)).isoformat(),
+                                   "to": TODAY.isoformat(), "points": 11}
+    row = next(r for r in client.get("/api/instruments").json() if r["id"] == iid)
+    assert row["cheapness"] == pytest.approx(cheap["score"])
+    plain = client.get(f"/api/instruments/{_other_id(factory)}").json()["cheapness"]
+    assert plain["pe_history"] is None
+
+
+def _other_id(factory):
+    with factory() as s:
+        return s.query(Instrument).filter_by(symbol="EUNL.DE").one().id
+
+
+def test_deposit_cheapness_uses_pe_history(factory):
+    from app.analytics.cheapness import cheapness_score
+    from app.portfolio import splitter
+
+    iid = _vwce(factory)
+    with factory() as s:
+        for k in range(10):
+            s.add(FundamentalSnapshot(instrument_id=iid, as_of=TODAY - timedelta(days=1000 - k * 100),
+                                      metrics={"pe_ttm": 20.0 + k}))
+        s.add(FundamentalSnapshot(instrument_id=iid, as_of=TODAY, metrics={"pe_ttm": 15.0}))
+        s.commit()
+        score, _last = splitter._cheapness(s, iid)
+        series = pd.Series([100.0 + i * 0.1 for i in range(300)],
+                           index=pd.to_datetime([TODAY - timedelta(days=300 - i) for i in range(300)]))
+        price_only = cheapness_score(series, None, 15.0).score
+        assert score > price_only  # the P/E at its historic low adds a 100-point component

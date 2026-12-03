@@ -106,10 +106,18 @@ export interface InstrumentFilters {
   q?: string
 }
 
+export interface PeHistorySpan {
+  from: ISODate
+  to: ISODate
+  points: number
+}
+
 export interface Cheapness {
   score: number | null
   components: Record<string, number | null>
   price_only: boolean
+  /** Stored P/E snapshots behind the "pe" component; null when there are none. */
+  pe_history?: PeHistorySpan | null
 }
 
 export interface InstrumentDetail {

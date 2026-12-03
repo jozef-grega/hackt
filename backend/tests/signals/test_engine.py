@@ -203,3 +203,16 @@ def test_gbp_minor_target_compared_in_pence(session):
     assert "1200.00 GBp against 1100.00 GBp" in p["reasons"][0]
     # EUR gain: 10 * (12.00 - 10.00) GBP / 0.8
     assert p["unrealised_gain_eur"] == pytest.approx(25.0)
+
+
+def test_valuation_low_uses_stored_pe_history(session):
+    add_inst(session)
+    add_prices(session, 1, dipped(), TODAY)
+    for k in range(12):  # quarterly P/E 30..41 over ~3 years
+        session.add(FundamentalSnapshot(instrument_id=1, as_of=TODAY - timedelta(days=1100 - k * 91),
+                                        metrics={"pe_ttm": 30.0 + k}))
+    session.add(FundamentalSnapshot(instrument_id=1, as_of=TODAY, metrics={**GOOD, "pe_ttm": 12.0}))
+    session.commit()
+    val = next(e for e in evaluate_all(session, TODAY) if e.detector == "valuation_low")
+    assert val.payload["price_only"] is False
+    assert val.payload["metrics"]["pe_now"] == 12.0 and "cheap_pe" in val.payload["metrics"]

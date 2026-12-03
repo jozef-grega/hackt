@@ -144,6 +144,7 @@ const COMPONENT_LABEL: Record<string, string> = {
 
 function Cheapness({ inst }: { inst: InstrumentDetail }) {
   const { score, components, price_only: priceOnly } = inst.cheapness
+  const peSpan = inst.cheapness.pe_history ?? null
   const keys = Object.keys(COMPONENT_LABEL)
   return (
     <Panel id="cheapness" title="Cheapness" aside={priceOnly && <PriceOnlyTag />}>
@@ -164,10 +165,18 @@ function Cheapness({ inst }: { inst: InstrumentDetail }) {
                 <span className={cn(v == null && "text-muted-foreground")}>{COMPONENT_LABEL[k]}</span>
                 <span className="tabular">{v == null ? "—" : Math.round(v)}</span>
               </span>
-              {v == null ? (
-                <span className="text-xs text-muted-foreground">
-                  {k === "pe" ? (inst.type === "etf" ? "Not used for funds." : "No usable P/E history.") : "Not enough history."}
+              {k === "pe" && peSpan && (
+                <span className="text-xs text-muted-foreground tabular">
+                  P/E history {formatDate(peSpan.from)} – {formatDate(peSpan.to)}, {peSpan.points} snapshots
+                  {v == null && " (needs at least 2 years)"}
                 </span>
+              )}
+              {v == null ? (
+                !(k === "pe" && peSpan) && (
+                  <span className="text-xs text-muted-foreground">
+                    {k === "pe" ? (inst.type === "etf" ? "Not used for funds." : "No usable P/E history.") : "Not enough history."}
+                  </span>
+                )
               ) : (
                 <span aria-hidden className="h-1 overflow-hidden rounded-full bg-secondary">
                   <span className="block h-full rounded-full bg-brass/70" style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />

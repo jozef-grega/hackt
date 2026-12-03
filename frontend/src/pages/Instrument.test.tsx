@@ -109,5 +109,16 @@ describe("Instrument", () => {
     expect(valuation).toHaveTextContent("Not enough history")
     expect(screen.getAllByText(/Not financial advice/).length).toBeGreaterThan(0)
   })
-})
 
+  it("shows the span of the stored P/E history in the cheapness breakdown", async () => {
+    vi.mocked(api.getInstrument).mockResolvedValueOnce({
+      ...inst, type: "stock",
+      cheapness: { score: 70, components: { trend: 60, drawdown: 50, pe: 100 }, price_only: false,
+                   pe_history: { from: "2023-01-02", to: "2026-12-01", points: 12 } },
+    })
+    renderPage()
+    const list = await screen.findByRole("list", { name: "Cheapness components" })
+    expect(list).toHaveTextContent("P/E history 2. 1. 2023 – 1. 12. 2026, 12 snapshots")
+    expect(list).not.toHaveTextContent("No usable P/E history")
+  })
+})
