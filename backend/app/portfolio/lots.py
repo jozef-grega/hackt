@@ -1,0 +1,160 @@
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Callable
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.data.fx import normalise_quote, to_eur
+from app.models import Instrument, PriceDaily, Trade
+
+EPS = 1e-9
+FxFunc = Callable[[float, str, date], float]
+
+
+class OversellError(Exception):
+    """A sell exceeds the open quantity."""
+
+
+class TradeIn(BaseModel):
+    date: date
+    instrument_id: int
+    side: str
+    qty: float
+    price: float
+    fees: float = 0.0
+    currency: str
+    bucket_tag: str = "core"
+    signal_event_id: int | None = None
+    target_price: float | None = None
+    stop_price: float | None = None
+    note: str | None = None
+
+
+@dataclass
+class Lot:
+    instrument_id: int
+    buy_date: date
+    qty_open: float
+    cost_per_unit_eur: float
+    bucket_tag: str
+    trade_id: int | None
+
+
+@dataclass
+class RealisedGain:
+    sell_trade_id: int | None
+    buy_date: date
+    sell_date: date
+    qty: float
+    gain_eur: float
+    held_days: int
+
+
+@dataclass
+class Holding:
+    instrument: Instrument
+    qty: float
+    cost_eur: float
+    value_eur: float | None
+    unrealised_eur: float | None
+    bucket_tag: str
+    lots: list[Lot] = field(default_factory=list)
+    next_tax_free_date: date | None = None
+    days_to_tax_free: int | None = None
+
+
+def tax_free_date(buy_date: date) -> date:
+    """First day a lot is held strictly more than one year."""
+    try:
+        anchor = buy_date.replace(year=buy_date.year + 1)
+    except ValueError:  # Feb 29
+        anchor = date(buy_date.year + 1, 3, 1)
+    return anchor + timedelta(days=1)
+
+
+def build_lots(
+    trades: list[Trade], fx: FxFunc, minor_ids: set[int] | None = None
+) -> tuple[list[Lot], list[RealisedGain]]:
+    """FIFO matching. Prices of instruments in `minor_ids` are in minor units (/100)."""
+    minor_ids = minor_ids or set()
+    open_lots: dict[int, list[Lot]] = defaultdict(list)
+    gains: list[RealisedGain] = []
+    for t in sorted(trades, key=lambda t: (t.date, t.id if t.id is not None else float("inf"))):
+        price = t.price / 100.0 if t.instrument_id in minor_ids else t.price
+        if t.side == "buy":
+            cost = fx(t.qty * price + t.fees, t.currency, t.date)
+            open_lots[t.instrument_id].append(
+                Lot(t.instrument_id, t.date, t.qty, cost / t.qty, t.bucket_tag, t.id)
+            )
+            continue
+        lots = open_lots[t.instrument_id]
+        remaining = t.qty
+        while remaining > EPS:
+            if not lots:
+                raise OversellError(f"sell of {t.qty} exceeds open quantity (instrument {t.instrument_id})")
+            lot = lots[0]
+            take = min(lot.qty_open, remaining)
+            proceeds = fx(take * price - t.fees * take / t.qty, t.currency, t.date)
+            gains.append(RealisedGain(
+                t.id, lot.buy_date, t.date, take,
+                proceeds - take * lot.cost_per_unit_eur, (t.date - lot.buy_date).days,
+            ))
+            lot.qty_open -= take
+            remaining -= take
+            if lot.qty_open <= EPS:
+                lots.pop(0)
+    out = [lot for lots in open_lots.values() for lot in lots if lot.qty_open > EPS]
+    return out, gains
+
+
+def _minor_ids(session: Session) -> set[int]:
+    return set(session.scalars(select(Instrument.id).where(Instrument.quote_unit == "minor")))
+
+
+def holdings(session: Session, as_of: date) -> list[Holding]:
+    trades = list(session.scalars(select(Trade).where(Trade.date <= as_of)))
+    lots, _ = build_lots(
+        trades, lambda amount, currency, on: to_eur(session, amount, currency, on), _minor_ids(session)
+    )
+    by_inst: dict[int, list[Lot]] = defaultdict(list)
+    for lot in lots:
+        by_inst[lot.instrument_id].append(lot)
+    result: list[Holding] = []
+    for inst_id, ilots in by_inst.items():
+        inst = session.get(Instrument, inst_id)
+        ilots.sort(key=lambda lot: lot.buy_date)
+        qty = sum(lot.qty_open for lot in ilots)
+        cost = sum(lot.qty_open * lot.cost_per_unit_eur for lot in ilots)
+        price_row = session.execute(
+            select(PriceDaily.close, PriceDaily.date)
+            .where(PriceDaily.instrument_id == inst_id, PriceDaily.date <= as_of)
+            .order_by(PriceDaily.date.desc())
+            .limit(1)
+        ).first()
+        value = None
+        if price_row is not None:
+            value = to_eur(session, qty * normalise_quote(price_row.close, inst), inst.currency, price_row.date)
+        tags = {lot.bucket_tag for lot in ilots}
+        pending = [d for d in (tax_free_date(lot.buy_date) for lot in ilots) if d > as_of]
+        nxt = min(pending) if pending else None
+        result.append(Holding(
+            instrument=inst, qty=qty, cost_eur=cost, value_eur=value,
+            unrealised_eur=None if value is None else value - cost,
+            bucket_tag=tags.pop() if len(tags) == 1 else "mixed",
+            lots=ilots, next_tax_free_date=nxt,
+            days_to_tax_free=None if nxt is None else (nxt - as_of).days,
+        ))
+    return result
+
+
+def add_trade(session: Session, payload: TradeIn) -> Trade:
+    trade = Trade(**payload.model_dump())
+    existing = list(session.scalars(select(Trade).where(Trade.instrument_id == payload.instrument_id)))
+    # Quantity-only validation, so FX is a no-op here.
+    build_lots([*existing, trade], lambda amount, currency, on: amount)
+    session.add(trade)
+    session.commit()
+    return trade
