@@ -10,7 +10,7 @@ import { ScorePill } from "@/components/ScorePill"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
 import {
-  useBacktests, useDashboard, useInstrument, usePrices, useSignals, useUpdateInstrument,
+  useBacktests, useDashboard, useInstrument, useInstrumentSignals, usePrices, useUpdateInstrument,
 } from "@/hooks/queries"
 import { formatDate, formatNumber, formatPct } from "@/lib/format"
 import { distributionLabel, themeLabel, typeLabel } from "@/lib/labels"
@@ -231,14 +231,19 @@ function reasonOf(s: Signal): string | null {
   return Array.isArray(reasons) && typeof reasons[0] === "string" ? reasons[0] : null
 }
 
-function SignalHistory({ instrumentId }: { instrumentId: number }) {
-  const signals = useSignals()
+function SignalHistory({ instrumentId, available }: { instrumentId: number; available: boolean }) {
+  const signals = useInstrumentSignals(instrumentId)
   const backtests = useBacktests()
-  const history = (signals.data ?? []).filter((s) => s.instrument?.id === instrumentId)
+  const history = signals.data ?? []
   const fired = [...new Set(history.map((s) => s.detector))]
 
   return (
     <Panel id="signals" title="Signal history">
+      {!available && (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          This instrument isn't marked available on XTB, so its signals aren't suggested as ideas.
+        </p>
+      )}
       {signals.isPending ? (
         <ChartFallback className="h-20" />
       ) : signals.isError ? (
@@ -348,7 +353,7 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
         <Fundamentals inst={inst} />
       </div>
 
-      <SignalHistory instrumentId={inst.id} />
+      <SignalHistory instrumentId={inst.id} available={inst.xtb_available} />
     </>
   )
 }

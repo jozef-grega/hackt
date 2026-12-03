@@ -1,7 +1,7 @@
 import type {
   Backtest, Bucket, Dashboard, DepositPlan, EditableSettings, Holding, InstrumentCreateExtra,
   InstrumentDetail, InstrumentFilters, InstrumentPatch, InstrumentRow, NotifyChannel, PricePoint,
-  PriceRange, RiskProfile, Settings, Signal, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
+  PriceRange, RiskProfile, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
 } from "./types"
 
 const BASE = "/api"
@@ -77,7 +77,8 @@ export const addInstrument = (yahooSymbol: string, extra: InstrumentCreateExtra 
   request<InstrumentDetail>("POST", "/instruments", { yahoo_symbol: yahooSymbol, ...extra })
 
 // Signals
-export const listSignals = (status?: SignalStatus) => request<Signal[]>("GET", "/signals", undefined, { status })
+export const listSignals = (filters: SignalFilters = {}) =>
+  request<Signal[]>("GET", "/signals", undefined, { ...filters })
 export const updateSignal = (id: number, status: SignalStatus) =>
   request<Signal>("PATCH", `/signals/${id}`, { status })
 export const getBacktests = () => request<Backtest[]>("GET", "/backtests")

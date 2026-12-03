@@ -66,6 +66,7 @@ describe("PriceChart", () => {
     vi.mocked(api.getPrices).mockResolvedValue([
       { ...row("2026-12-01", 100), open: null, high: null, low: null, sma50: null },
       { ...row("2026-12-02", 102), open: null, high: null, low: null, sma50: 101 },
+      { ...row("2026-12-03", 99), open: null, high: null, low: null, sma50: 101 },
     ])
     chart.create.mockClear()
     const view = renderChart()
@@ -75,7 +76,11 @@ describe("PriceChart", () => {
     const calls = instance.addSeries.mock.calls
     expect(calls[0][0]).toEqual({ type: "Area" })
     const sma50 = instance.addSeries.mock.results[1].value
-    expect(sma50.setData).toHaveBeenCalledWith([{ time: "2026-12-02", value: 101 }])
+    expect(sma50.setData).toHaveBeenCalledWith([{ time: "2026-12-02", value: 101 }, { time: "2026-12-03", value: 101 }])
+    // Without an open, volume is coloured by the change from the previous close; the first bar is neutral.
+    const volume = instance.addSeries.mock.results[3].value
+    const colours = volume.setData.mock.calls[0][0].map((b: { color: string }) => b.color)
+    expect(colours).toEqual(["rgba(141, 152, 173, 0.3)", "rgba(111, 199, 163, 0.3)", "rgba(239, 131, 125, 0.3)"])
 
     view.unmount()
     expect(instance.remove).toHaveBeenCalled()

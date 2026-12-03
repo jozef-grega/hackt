@@ -29,7 +29,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   getInstrument: vi.fn(async () => inst),
   getPrices: vi.fn(async () => []),
   getDashboard: vi.fn(async () => ({ sources: [], data_as_of: null })),
-  listSignals: vi.fn(async () => [signal, { ...signal, id: 2, instrument: { id: 9, symbol: "X", name: "Other" } }]),
+  listSignals: vi.fn(async () => [signal]),
   getBacktests: vi.fn(async () => [backtest("quality_dip", "Quality dip", 40, 0.6), backtest("valuation_low", "Valuation low", 0, null)]),
   updateInstrument: vi.fn(),
 }))
@@ -73,7 +73,23 @@ describe("Instrument", () => {
     await waitFor(() => expect(api.updateInstrument).toHaveBeenCalledWith(5, { xtb_available: false }))
   })
 
-  it("labels price-only cheapness and signals, lists only this instrument's signals, and shows backtest stats", async () => {
+  it("asks the server for this instrument's own history and explains why an unavailable one isn't suggested", async () => {
+    renderPage()
+    const history = await screen.findByRole("list", { name: "Signals for this instrument" })
+    expect(api.listSignals).toHaveBeenCalledWith({ instrument_id: 5 })
+    expect(within(history).getByText("Quality dip")).toBeInTheDocument()
+    expect(screen.getByText("This instrument isn't marked available on XTB, so its signals aren't suggested as ideas."))
+      .toBeInTheDocument()
+  })
+
+  it("leaves out the availability note when the instrument is available", async () => {
+    vi.mocked(api.getInstrument).mockResolvedValueOnce({ ...inst, ucits: true, xtb_available: true })
+    renderPage()
+    await screen.findByRole("list", { name: "Signals for this instrument" })
+    expect(screen.queryByText(/isn't marked available on XTB/)).not.toBeInTheDocument()
+  })
+
+  it("labels price-only cheapness and signals, lists this instrument's signals, and shows backtest stats", async () => {
     renderPage()
     const cheapness = await screen.findByRole("region", { name: "Cheapness" })
     expect(within(cheapness).getByText("price-only")).toBeInTheDocument()

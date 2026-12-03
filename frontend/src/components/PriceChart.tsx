@@ -34,6 +34,13 @@ function points(rows: PricePoint[], pick: (r: PricePoint) => number | null) {
   return out
 }
 
+/** Up or down day: close against open, or against the previous close when there is no open; neutral if unknown. */
+function volumeColour(r: PricePoint, previousClose: number | null, c: ChartColours): string {
+  const base = r.open ?? previousClose
+  if (r.close === null || base === null) return c.muted
+  return r.close >= base ? c.gain : c.loss
+}
+
 function drawPriceChart(el: HTMLElement, rows: PricePoint[], c: ChartColours) {
   const chart = createChart(el, baseChartOptions(c))
   const price = { type: "custom" as const, formatter: (p: number) => formatNumber(p), minMove: 0.01 }
@@ -63,11 +70,11 @@ function drawPriceChart(el: HTMLElement, rows: PricePoint[], c: ChartColours) {
     priceScaleId: "volume", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false,
   })
   chart.priceScale("volume").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-  volume.setData(rows.filter((r) => r.volume !== null).map((r) => ({
+  volume.setData(rows.flatMap((r, i) => (r.volume === null ? [] : [{
     time: r.date as Time,
-    value: r.volume as number,
-    color: withAlpha((r.close ?? 0) >= (r.open ?? 0) ? c.gain : c.loss, 0.3),
-  })))
+    value: r.volume,
+    color: withAlpha(volumeColour(r, rows[i - 1]?.close ?? null, c), 0.3),
+  }])))
 
   const rsi = chart.addSeries(LineSeries, {
     ...line, color: c.violet, lineWidth: 1,

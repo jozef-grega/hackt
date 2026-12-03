@@ -12,6 +12,7 @@ export const keys = {
   instrument: (id: number) => ["instrument", id] as const,
   prices: (id: number, range: PriceRange) => ["prices", id, range] as const,
   signals: (status?: SignalStatus) => ["signals", status ?? "all"] as const,
+  instrumentSignals: (id: number) => ["signals", "instrument", id] as const,
   backtests: ["backtests"] as const,
   portfolio: ["portfolio"] as const,
   trades: (f: TradeFilters = {}) => ["trades", f] as const,
@@ -41,7 +42,12 @@ export const usePrices = (id: number, range: PriceRange) =>
              enabled: Number.isFinite(id), placeholderData: keepPreviousData })
 
 export const useSignals = (status?: SignalStatus) =>
-  useQuery({ queryKey: keys.signals(status), queryFn: () => api.listSignals(status) })
+  useQuery({ queryKey: keys.signals(status), queryFn: () => api.listSignals({ status }) })
+
+/** Every signal of one instrument, whether or not it is available at XTB. */
+export const useInstrumentSignals = (id: number) =>
+  useQuery({ queryKey: keys.instrumentSignals(id), queryFn: () => api.listSignals({ instrument_id: id }),
+             enabled: Number.isFinite(id) })
 
 export const useBacktests = () =>
   useQuery({ queryKey: keys.backtests, queryFn: api.getBacktests, staleTime: 10 * 60_000 })

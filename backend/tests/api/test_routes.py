@@ -380,6 +380,19 @@ def test_signals_hide_instruments_not_available_at_xtb(client, factory):
     assert [r["instrument"] for r in client.get("/api/dashboard").json()["top_ideas"]] == [None]
 
 
+def test_signals_for_one_instrument_include_unavailable_history(client, factory):
+    iid = _vwce(factory)
+    _signal(factory, iid)
+    _signal(factory, iid, status="dismissed")
+    _signal(factory, None)
+    client.patch(f"/api/instruments/{iid}", json={"xtb_available": False})
+    rows = client.get("/api/signals", params={"instrument_id": iid}).json()
+    assert len(rows) == 2 and {r["instrument"]["id"] for r in rows} == {iid}
+    assert [r["id"] for r in rows] == sorted((r["id"] for r in rows), reverse=True)  # newest first
+    assert all(r["instrument"] is None for r in client.get("/api/signals").json())  # still hidden by default
+    assert len(client.get("/api/signals", params={"instrument_id": iid, "status": "new"}).json()) == 1
+
+
 def test_patch_cannot_make_non_ucits_etf_available(client, factory):
     iid = _vwce(factory)
     client.patch(f"/api/instruments/{iid}", json={"xtb_available": False})

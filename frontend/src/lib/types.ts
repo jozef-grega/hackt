@@ -11,6 +11,12 @@ export interface InstrumentRef {
 
 export type SignalStatus = "new" | "seen" | "dismissed" | "acted"
 
+export interface SignalFilters {
+  status?: SignalStatus
+  /** One instrument's history, including instruments not marked available at XTB. */
+  instrument_id?: number
+}
+
 export interface Signal {
   id: number
   detector: string

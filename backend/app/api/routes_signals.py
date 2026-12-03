@@ -28,10 +28,19 @@ def signal_out(session: Session, event: SignalEvent) -> SignalOut:
     )
 
 
+INSTRUMENT_HISTORY_LIMIT = 500
+
+
 @router.get("/signals", response_model=list[SignalOut])
-def list_signals(status: str | None = None, limit: int = 200, session: Session = Depends(get_session)):
-    q = only_suggestable(select(SignalEvent)).order_by(
-        SignalEvent.date.desc(), SignalEvent.id.desc()).limit(limit)
+def list_signals(status: str | None = None, instrument_id: int | None = None, limit: int = 200,
+                 session: Session = Depends(get_session)):
+    if instrument_id is not None:
+        # One instrument's history, whether or not it is available at XTB (history, not suggestions).
+        q = select(SignalEvent).where(SignalEvent.instrument_id == instrument_id).order_by(
+            SignalEvent.date.desc(), SignalEvent.id.desc()).limit(INSTRUMENT_HISTORY_LIMIT)
+    else:
+        q = only_suggestable(select(SignalEvent)).order_by(
+            SignalEvent.date.desc(), SignalEvent.id.desc()).limit(limit)
     if status:
         q = q.where(SignalEvent.status == status)
     return [signal_out(session, e) for e in session.scalars(q)]

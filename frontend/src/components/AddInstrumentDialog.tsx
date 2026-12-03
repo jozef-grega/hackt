@@ -5,6 +5,9 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
 import { useAddInstrument } from "@/hooks/queries"
 
+/** Start of the backend's 422 detail when it needs the listing currency from the user. */
+const CURRENCY_REQUIRED = /^currency could not be determined/i
+
 const INPUT = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 aria-invalid:border-destructive"
 
 /** Add an instrument by its Yahoo Finance symbol; it starts as not available on XTB until checked. */
@@ -14,7 +17,7 @@ export function AddInstrumentDialog() {
   const [currency, setCurrency] = useState("")
   const add = useAddInstrument()
   const navigate = useNavigate()
-  // The backend asks for the currency only when Yahoo doesn't report one.
+  // The backend asks for the currency only when Yahoo doesn't report one (its 422 detail says so).
   const [needsCurrency, setNeedsCurrency] = useState(false)
 
   const reset = (next: boolean) => {
@@ -35,7 +38,7 @@ export function AddInstrumentDialog() {
       { yahooSymbol, extra: currency.trim() ? { currency: currency.trim() } : undefined },
       {
         onSuccess: (inst) => { reset(false); void navigate(`/instrument/${inst.id}`) },
-        onError: (err) => { if (/currency/i.test(err.message)) setNeedsCurrency(true) },
+        onError: (err) => { if (CURRENCY_REQUIRED.test(err.message)) setNeedsCurrency(true) },
       },
     )
   }
