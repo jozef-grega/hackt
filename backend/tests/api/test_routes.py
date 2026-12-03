@@ -338,3 +338,24 @@ def test_spa_fallback_and_api_404_stays_json(tmp_path):
     r = c.get("/api/nope")
     assert r.status_code == 404 and r.json() == {"detail": "Not Found"}
     assert c.get("/%2e%2e/secret").text == "<html>spa</html>"
+
+
+def test_list_trades_newest_first(client, factory):
+    iid = _vwce(factory)
+    _buy(client, iid, qty=10, d=TODAY - timedelta(days=20), note="first")
+    _sell(client, iid, 2)
+    rows = client.get("/api/trades").json()
+    assert [r["side"] for r in rows] == ["sell", "buy"]
+    assert rows[1]["instrument"]["symbol"] == "VWCE.DE" and rows[1]["note"] == "first"
+    assert {"id", "date", "qty", "price", "fees", "currency", "bucket_tag", "signal_event_id",
+            "target_price", "stop_price"} <= rows[0].keys()
+
+
+def test_list_trades_filters(client, factory):
+    iid = _vwce(factory)
+    other = next(i["id"] for i in client.get("/api/instruments").json() if i["id"] != iid)
+    _buy(client, iid, d=date(2020, 5, 1))
+    _buy(client, other, d=date(2021, 5, 1))
+    assert [r["instrument"]["id"] for r in client.get("/api/trades", params={"instrument_id": other}).json()] == [other]
+    assert [r["date"] for r in client.get("/api/trades", params={"year": 2020}).json()] == ["2020-05-01"]
+    assert client.get("/api/trades", params={"year": 2019}).json() == []

@@ -185,6 +185,22 @@ class TradeOut(BaseModel):
     bucket_tag: str
 
 
+class TradeDetail(BaseModel):
+    id: int
+    date: date
+    instrument: InstrumentRef
+    side: str
+    qty: float
+    price: float
+    fees: float
+    currency: str
+    bucket_tag: str
+    signal_event_id: int | None
+    target_price: float | None
+    stop_price: float | None
+    note: str | None
+
+
 class TaxOut(BaseModel):
     year: int
     short_term_gains_eur: float

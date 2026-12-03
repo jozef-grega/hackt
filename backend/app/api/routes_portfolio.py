@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.schemas import (DepositIn, DepositPlanOut, HoldingOut, InstrumentRef, LotOut, TaxOut,
+                             TradeDetail, TradeOut)
 from app.api.deps import get_session
-from app.api.schemas import DepositIn, DepositPlanOut, HoldingOut, InstrumentRef, LotOut, TaxOut, TradeOut
 from app.models import Instrument, Trade
 from app.portfolio.lots import TradeIn, add_trade, build_lots, holdings, tax_free_date
 from app.portfolio.splitter import plan_deposit_for
@@ -33,6 +34,25 @@ def get_portfolio(session: Session = Depends(get_session)):
         )
         for h in holdings(session, date.today())
     ]
+
+
+@router.get("/trades", response_model=list[TradeDetail])
+def list_trades(instrument_id: int | None = None, year: int | None = None,
+                session: Session = Depends(get_session)):
+    q = select(Trade).order_by(Trade.date.desc(), Trade.id.desc())
+    if instrument_id is not None:
+        q = q.where(Trade.instrument_id == instrument_id)
+    if year is not None:
+        q = q.where(Trade.date >= date(year, 1, 1), Trade.date <= date(year, 12, 31))
+    out = []
+    for t in session.scalars(q):
+        inst = session.get(Instrument, t.instrument_id)
+        out.append(TradeDetail(
+            id=t.id, date=t.date, instrument=InstrumentRef(id=inst.id, symbol=inst.symbol, name=inst.name),
+            side=t.side, qty=t.qty, price=t.price, fees=t.fees, currency=t.currency,
+            bucket_tag=t.bucket_tag, signal_event_id=t.signal_event_id, target_price=t.target_price,
+            stop_price=t.stop_price, note=t.note))
+    return out
 
 
 @router.post("/trades", response_model=TradeOut, status_code=201)
