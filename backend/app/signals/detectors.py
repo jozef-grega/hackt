@@ -175,17 +175,21 @@ class ValuationLow:
             if pe_pct > _p(ctx.params, "valuation_low_percentile"):
                 return None
             price_only = False
+            gate = res.components["pe"]
             metrics.update(pe_now=pe_now, pe_percentile=pe_pct)
-            reasons = [f"P/E of {pe_now:.1f} is at the {pe_pct:.0f}th percentile of its own "
-                       "multi-year history (lower means cheaper)."]
+            reasons = [f"P/E of {pe_now:.1f} is in the lowest {max(pe_pct, 1):.0f}% of its own history."]
         else:
             trend = res.components.get("trend")
-            if trend is None or trend < 90:
+            ma200 = sma(s, 200)
+            if trend is None or trend < 90 or ma200 is None or not s.iloc[-1] < ma200.iloc[-1]:
                 return None
             price_only = True
-            reasons = [f"Price sits unusually low versus its 200-day average (trend cheapness {trend:.0f}/100); "
-                       "there is no usable P/E history, so this is price-only."]
-        score = _clip(60 + (res.score - 90) * 4)
+            gate = trend
+            below = (1 - float(s.iloc[-1] / ma200.iloc[-1])) * 100
+            metrics["pct_below_sma200"] = below
+            reasons = [f"Price is {below:.1f}% below its 200-day average, among the lowest readings "
+                       "in its own history (price-only signal)."]
+        score = _clip(60 + (gate - 90) * 4)
         reasons.append(f"Overall cheapness score is {res.score:.0f}/100.")
         return SignalResult(self.key, ctx.instrument.id, score, reasons, metrics, None, None, price_only)
 

@@ -135,11 +135,40 @@ def test_valuation_low_negative():
     assert REGISTRY["valuation_low"].evaluate(ctx(frame(np.concatenate([np.full(500, 100.0), np.linspace(100, 150, 100)])))) is None
 
 
+def test_valuation_low_pe_path_exact_score():
+    df = frame(cheap_prices())
+    pe = pd.Series(np.linspace(10, 30, 600), index=df.index)
+    # 48 of 600 history values are <= pe[47] -> 8th percentile -> gate 92 -> 60 + 2*4 = 68
+    r = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": float(pe.iloc[47])}, pe_history=pe))
+    assert r is not None and r.price_only is False
+    assert abs(r.metrics["pe_percentile"] - 8.0) < 1e-9
+    assert abs(r.score - 68.0) < 1e-9
+    assert "lowest 8%" in r.reasons[0]
+    # 0th percentile -> gate 100 -> 100
+    r0 = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": 9.0}, pe_history=pe))
+    assert r0.score == 100.0
+
+
+def test_valuation_low_cheap_pe_at_price_high_not_zero():
+    df = frame(rising(600))
+    pe = pd.Series(np.linspace(10, 30, 600), index=df.index)
+    r = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": 9.0}, pe_history=pe))
+    assert r is not None and 60 <= r.score <= 100
+
+
 def test_valuation_low_negative_pe_is_price_only():
     df = frame(cheap_prices())
     pe = pd.Series(np.linspace(10, 30, 600), index=df.index)
     r = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": -4.0}, pe_history=pe))
-    assert r is None or (r.price_only is True and "pe_percentile" not in r.metrics)
+    assert r is not None and r.price_only is True and "pe_percentile" not in r.metrics
+    # SMA200 = (100 flat days at 100 + 100 days averaging 80) / 200 = 90; price 60 -> 33.33% below
+    assert abs(r.metrics["pct_below_sma200"] - 100 / 3) < 1e-6
+    assert abs(r.score - min(100.0, 60 + (r.metrics["cheap_trend"] - 90) * 4)) < 1e-9
+    assert "below its 200-day average" in r.reasons[0] and "price-only" in r.reasons[0]
+
+
+def test_valuation_low_linear_uptrend_is_none():
+    assert REGISTRY["valuation_low"].evaluate(ctx(frame(rising(600, 200.0)))) is None
 
 
 # guards
