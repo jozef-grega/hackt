@@ -31,7 +31,7 @@ def get_portfolio(session: Session = Depends(get_session)):
             instrument=InstrumentRef(id=h.instrument.id, symbol=h.instrument.symbol, name=h.instrument.name),
             qty=h.qty, cost_eur=h.cost_eur, value_eur=h.value_eur, unrealised_eur=h.unrealised_eur,
             bucket_tag=h.bucket_tag, next_tax_free_date=h.next_tax_free_date,
-            days_to_tax_free=h.days_to_tax_free,
+            days_to_tax_free=h.days_to_tax_free, notes=h.notes,
             lots=[LotOut(trade_id=lot.trade_id, buy_date=lot.buy_date, qty_open=lot.qty_open,
                          cost_per_unit_eur=lot.cost_per_unit_eur, bucket_tag=lot.bucket_tag,
                          tax_free_date=tax_free_date(lot.buy_date)) for lot in h.lots],

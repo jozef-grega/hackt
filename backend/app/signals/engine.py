@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.analyst.base import Analyst, NoopAnalyst
 from app.data.fundamentals import pe_history
-from app.data.fx import normalise_quote, to_eur
+from app.data.fx import FxMissing, normalise_quote, to_eur
 from app.data.prices import last_price_date
 from app.db import get_setting
 from app.models import FundamentalSnapshot, Instrument, SignalEvent, Trade
@@ -113,8 +113,12 @@ def evaluate_all(session: Session, today: date, analyst: Analyst | None = None,
                     continue
                 if key not in backtests:
                     backtests[key] = _to_json(backtest_summary(session, key, params=params))
-                extra = {"after_tax_eur": _after_tax(session, result, today, tax_params),
-                         "backtest": backtests[key]}
+                try:
+                    after_tax = _after_tax(session, result, today, tax_params)
+                except FxMissing:  # year-to-date gains need FX; keep the signal without the estimate
+                    log.warning("after-tax estimate skipped for %s: missing FX rate", inst.symbol)
+                    after_tax = None
+                extra = {"after_tax_eur": after_tax, "backtest": backtests[key]}
                 new.append(_persist(session, result, today, extra))
             except Exception:
                 log.exception("detector %s failed for %s", key, inst.symbol)

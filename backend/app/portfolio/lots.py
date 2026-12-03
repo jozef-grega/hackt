@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.data.fx import normalise_quote, to_eur
+from app.data.fx import FxMissing, normalise_quote, to_eur
 from app.models import Instrument, PriceDaily, Trade
 
 EPS = 1e-9
@@ -38,7 +38,7 @@ class Lot:
     instrument_id: int
     buy_date: date
     qty_open: float
-    cost_per_unit_eur: float
+    cost_per_unit_eur: float | None  # None only in holdings() when an FX rate for the cost is missing
     bucket_tag: str
     trade_id: int | None
 
@@ -57,13 +57,14 @@ class RealisedGain:
 class Holding:
     instrument: Instrument
     qty: float
-    cost_eur: float
+    cost_eur: float | None  # None: an FX rate for a buy is missing (see notes)
     value_eur: float | None
     unrealised_eur: float | None
     bucket_tag: str
     lots: list[Lot] = field(default_factory=list)
     next_tax_free_date: date | None = None
     days_to_tax_free: int | None = None
+    notes: list[str] = field(default_factory=list)
 
 
 def tax_free_date(buy_date: date) -> date:
@@ -120,20 +121,38 @@ def _minor_ids(session: Session) -> set[int]:
     return set(session.scalars(select(Instrument.id).where(Instrument.quote_unit == "minor")))
 
 
+def _instrument_lots(trades: list[Trade], fx: FxFunc, minor_ids: set[int]) -> tuple[list[Lot], str | None]:
+    """Open lots of one instrument. A missing FX rate degrades to quantity-only lots
+    (cost None) plus a note, instead of failing the whole portfolio."""
+    try:
+        return build_lots(trades, fx, minor_ids)[0], None
+    except FxMissing as exc:
+        lots, _ = build_lots(trades, lambda amount, currency, on: 0.0, minor_ids)
+        for lot in lots:
+            lot.cost_per_unit_eur = None
+        return lots, exc.note
+
+
 def holdings(session: Session, as_of: date) -> list[Holding]:
     trades = list(session.scalars(select(Trade).where(Trade.date <= as_of)))
-    lots, _ = build_lots(
-        trades, lambda amount, currency, on: to_eur(session, amount, currency, on), _minor_ids(session)
-    )
-    by_inst: dict[int, list[Lot]] = defaultdict(list)
-    for lot in lots:
-        by_inst[lot.instrument_id].append(lot)
+    by_trade_inst: dict[int, list[Trade]] = defaultdict(list)
+    for t in trades:
+        by_trade_inst[t.instrument_id].append(t)
+    minor = _minor_ids(session)
+
+    def fx(amount: float, currency: str, on: date) -> float:
+        return to_eur(session, amount, currency, on)
+
     result: list[Holding] = []
-    for inst_id, ilots in by_inst.items():
+    for inst_id, inst_trades in by_trade_inst.items():
+        ilots, cost_note = _instrument_lots(inst_trades, fx, minor)
+        if not ilots:
+            continue
+        notes = [cost_note] if cost_note else []
         inst = session.get(Instrument, inst_id)
         ilots.sort(key=lambda lot: lot.buy_date)
         qty = sum(lot.qty_open for lot in ilots)
-        cost = sum(lot.qty_open * lot.cost_per_unit_eur for lot in ilots)
+        cost = None if cost_note else sum(lot.qty_open * lot.cost_per_unit_eur for lot in ilots)
         price_row = session.execute(
             select(PriceDaily.close, PriceDaily.date)
             .where(PriceDaily.instrument_id == inst_id, PriceDaily.date <= as_of)
@@ -142,16 +161,23 @@ def holdings(session: Session, as_of: date) -> list[Holding]:
         ).first()
         value = None
         if price_row is not None:
-            value = to_eur(session, qty * normalise_quote(price_row.close, inst), inst.currency, price_row.date)
+            try:
+                value = to_eur(session, qty * normalise_quote(price_row.close, inst), inst.currency,
+                               price_row.date)
+            except FxMissing as exc:
+                notes.append(exc.note)
+        if cost_note:
+            value = None  # value without a cost would show a misleading gain; both unknown
         tags = {lot.bucket_tag for lot in ilots}
         pending = [d for d in (tax_free_date(lot.buy_date) for lot in ilots) if d > as_of]
         nxt = min(pending) if pending else None
         result.append(Holding(
             instrument=inst, qty=qty, cost_eur=cost, value_eur=value,
-            unrealised_eur=None if value is None else value - cost,
+            unrealised_eur=None if value is None or cost is None else value - cost,
             bucket_tag=tags.pop() if len(tags) == 1 else "mixed",
             lots=ilots, next_tax_free_date=nxt,
             days_to_tax_free=None if nxt is None else (nxt - as_of).days,
+            notes=list(dict.fromkeys(notes)),
         ))
     return result
 

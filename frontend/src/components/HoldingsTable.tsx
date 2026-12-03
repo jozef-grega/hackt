@@ -25,7 +25,7 @@ function Lots({ holding, now }: { holding: Holding; now: Date }) {
       </thead>
       <tbody>
         {holding.lots.map((lot, i) => {
-          const gain = unit === null ? null : lot.qty_open * (unit - lot.cost_per_unit_eur)
+          const gain = unit === null || lot.cost_per_unit_eur === null ? null : lot.qty_open * (unit - lot.cost_per_unit_eur)
           const free = daysUntil(lot.tax_free_date, now) <= 0
           return (
             <tr key={`${lot.trade_id ?? "x"}-${i}`} className="border-t border-border/60">
@@ -95,6 +95,7 @@ export function HoldingsTable({ holdings, now }: { holdings: Holding[]; now: Dat
                           {h.bucket_tag === "mixed" ? "Core and opportunity" : bucketTagLabel(h.bucket_tag)}
                           <span className="md:hidden">, {formatQty(h.qty)} units</span>
                         </p>
+                        {h.notes?.map((n) => <p key={n} className="max-w-56 text-xs text-warn first-letter:uppercase">{n}</p>)}
                         <p className={cn("text-xs sm:hidden", h.next_tax_free_date ? "text-muted-foreground" : "text-gain")}>
                           {h.next_tax_free_date ? taxFreeText(h.next_tax_free_date, now) : "All lots tax-free"}
                         </p>

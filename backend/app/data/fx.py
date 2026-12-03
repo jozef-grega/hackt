@@ -17,6 +17,14 @@ GBP_ALIASES = {"GBP", "GBp", "GBX"}
 class FxMissing(Exception):
     """No FX rate available on or before the requested date."""
 
+    def __init__(self, currency: str, on: date):
+        self.currency, self.on = currency, on
+        super().__init__(f"no {currency} rate on or before {on}")
+
+    @property
+    def note(self) -> str:
+        return f"missing FX rate for {self.currency} on {self.on.isoformat()}"
+
 
 class FxSource(Protocol):
     name: str
@@ -99,5 +107,5 @@ def to_eur(session: Session, amount: float, currency: str, on: date) -> float:
         .limit(1)
     )
     if rate is None:
-        raise FxMissing(f"no {code} rate on or before {on}")
+        raise FxMissing(code, on)
     return amount / rate

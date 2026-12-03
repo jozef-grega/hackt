@@ -81,9 +81,10 @@ export default function Portfolio() {
   const years = Array.from({ length: thisYear - firstYear + 1 }, (_, i) => thisYear - i)
 
   const holdings = portfolio.data ?? []
-  const value = holdings.reduce((s, h) => s + (h.value_eur ?? 0), 0)
-  const cost = holdings.reduce((s, h) => s + h.cost_eur, 0)
-  const unpriced = holdings.some((h) => h.value_eur === null)
+  const valued = holdings.filter((h) => h.value_eur !== null && h.cost_eur !== null)
+  const value = valued.reduce((s, h) => s + (h.value_eur ?? 0), 0)
+  const cost = valued.reduce((s, h) => s + (h.cost_eur ?? 0), 0)
+  const unpriced = valued.length < holdings.length
   const unrealised = holdings.reduce((s, h) => s + (h.unrealised_eur ?? 0), 0)
   const yearTax = useTax(thisYear)
   const realised = yearTax.data ? yearTax.data.short_term_gains_eur + yearTax.data.long_term_gains_eur : null

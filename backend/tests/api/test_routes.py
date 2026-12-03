@@ -272,17 +272,40 @@ def test_trade_oversell_returns_422(client, factory):
     assert r.status_code == 422 and "exceeds" in r.json()["detail"]
 
 
-def test_fx_missing_returns_422(client, factory):
+def test_missing_fx_degrades_per_holding(client, factory):
+    from app.models import FxDaily
+
     iid = _vwce(factory)
     with factory() as s:
-        s.get(Instrument, iid).currency = "USD"
+        usd = s.query(Instrument).filter_by(symbol="AAPL").one()
+        for i in range(5):
+            s.add(PriceDaily(instrument_id=usd.id, date=TODAY - timedelta(days=5 - i), close=200.0))
         s.commit()
+        usd_id = usd.id
+    assert _buy(client, iid, qty=10, price=100.0).status_code == 201
     r = client.post("/api/trades", json={
-        "date": TODAY.isoformat(), "instrument_id": iid, "side": "buy", "qty": 1, "price": 1,
-        "currency": "USD"})
+        "date": (TODAY - timedelta(days=3)).isoformat(), "instrument_id": usd_id, "side": "buy",
+        "qty": 1, "price": 150, "currency": "USD"})
     assert r.status_code == 201  # write-time validation is quantity-only
     r = client.get("/api/portfolio")
-    assert r.status_code == 422 and "USD" in r.json()["detail"]
+    assert r.status_code == 200
+    rows = {h["instrument"]["symbol"]: h for h in r.json()}
+    assert rows["VWCE.DE"]["value_eur"] == pytest.approx(10 * (100.0 + 299 * 0.1))
+    aapl = rows["AAPL"]
+    assert aapl["value_eur"] is None and aapl["cost_eur"] is None and aapl["qty"] == 1
+    assert aapl["lots"][0]["cost_per_unit_eur"] is None
+    assert any(n.startswith("missing FX rate for USD on ") for n in aapl["notes"])
+    d = client.get("/api/dashboard")
+    assert d.status_code == 200
+    p = d.json()["portfolio"]
+    assert p["value_eur"] == pytest.approx(rows["VWCE.DE"]["value_eur"]) and p["cost_eur"] == pytest.approx(1000)
+    assert any("missing FX rate for USD" in n for n in p["notes"])
+    # a cost rate exists but none for the price date: only the value is missing
+    with factory() as s:
+        s.add(FxDaily(currency="USD", date=TODAY - timedelta(days=3), eur_rate=1.25))
+        s.commit()
+    aapl = {h["instrument"]["symbol"]: h for h in client.get("/api/portfolio").json()}["AAPL"]
+    assert aapl["cost_eur"] == pytest.approx(120.0) and aapl["value_eur"] is not None  # rate carries forward
 
 
 def test_delete_trade_and_oversell_guard(client, factory):

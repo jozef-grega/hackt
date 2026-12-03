@@ -40,6 +40,7 @@ class PortfolioSummary(BaseModel):
     opportunity_pct: float
     opportunity_cap_pct: float
     cap_exceeded: bool
+    notes: list[str] = []  # e.g. holdings left out because an FX rate is missing
 
 
 class SourceOut(BaseModel):
@@ -162,7 +163,7 @@ class LotOut(BaseModel):
     trade_id: int | None
     buy_date: date
     qty_open: float
-    cost_per_unit_eur: float
+    cost_per_unit_eur: float | None  # None: FX rate for the buy missing
     bucket_tag: str
     tax_free_date: date
 
@@ -170,13 +171,14 @@ class LotOut(BaseModel):
 class HoldingOut(BaseModel):
     instrument: InstrumentRef
     qty: float
-    cost_eur: float
+    cost_eur: float | None
     value_eur: float | None
     unrealised_eur: float | None
     bucket_tag: str
     next_tax_free_date: date | None
     days_to_tax_free: int | None
     lots: list[LotOut]
+    notes: list[str]  # e.g. "missing FX rate for USD on 2026-12-01"
 
 
 class TradeOut(BaseModel):

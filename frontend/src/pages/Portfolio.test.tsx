@@ -68,4 +68,19 @@ describe("Portfolio", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("sell of 10.0 exceeds open quantity")
     expect(screen.getByRole("dialog")).toBeInTheDocument()
   })
+
+  it("shows a holding without an FX rate as unvalued, with the reason, and keeps it out of the totals", async () => {
+    const usd: Holding = {
+      instrument: { id: 9, symbol: "AAPL", name: "Apple" }, qty: 1, cost_eur: null, value_eur: null, unrealised_eur: null,
+      bucket_tag: "core", next_tax_free_date: inDays(300), days_to_tax_free: 300,
+      lots: [{ trade_id: 3, buy_date: "2026-11-30", qty_open: 1, cost_per_unit_eur: null, bucket_tag: "core", tax_free_date: inDays(300) }],
+      notes: ["missing FX rate for USD on 2026-11-30"],
+    }
+    vi.mocked(api.getPortfolio).mockResolvedValueOnce([holding, usd])
+    renderPortfolio()
+    expect(await screen.findByText("missing FX rate for USD on 2026-11-30")).toBeInTheDocument()
+    expect(screen.getByText("Some holdings have no price yet")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Show lots of AAPL" }))
+    expect(await screen.findByRole("table", { name: /Lots of AAPL/ })).toBeInTheDocument()
+  })
 })

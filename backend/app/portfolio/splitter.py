@@ -168,7 +168,10 @@ def core_value_by_bucket(
             continue
         owners = [b for b in all_buckets if h.instrument.id in members[b.id]]
         if h.value_eur is None:
-            notes.append(f"no recent price for {h.instrument.symbol}; its value was ignored")
+            if h.notes:  # e.g. missing FX rate
+                notes.append(f"{h.instrument.symbol}: {h.notes[0]}; its value was ignored")
+            else:
+                notes.append(f"no recent price for {h.instrument.symbol}; its value was ignored")
             continue
         if h.bucket_tag == "core":
             value = h.value_eur

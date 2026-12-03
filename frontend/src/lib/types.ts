@@ -43,6 +43,8 @@ export interface PortfolioSummary {
   opportunity_pct: number
   opportunity_cap_pct: number
   cap_exceeded: boolean
+  /** Holdings left out of the totals, e.g. "AAPL: missing FX rate for USD on 2026-12-01; left out of the totals". */
+  notes?: string[]
 }
 
 export interface SourceStatus {
@@ -196,7 +198,8 @@ export interface Lot {
   trade_id: number | null
   buy_date: ISODate
   qty_open: number
-  cost_per_unit_eur: number
+  /** null when the FX rate for the buy is missing (see Holding.notes). */
+  cost_per_unit_eur: number | null
   bucket_tag: string
   tax_free_date: ISODate
 }
@@ -204,13 +207,16 @@ export interface Lot {
 export interface Holding {
   instrument: InstrumentRef
   qty: number
-  cost_eur: number
+  /** null when an FX rate for a buy is missing (see notes). */
+  cost_eur: number | null
   value_eur: number | null
   unrealised_eur: number | null
   bucket_tag: string
   next_tax_free_date: ISODate | null
   days_to_tax_free: number | null
   lots: Lot[]
+  /** e.g. "missing FX rate for USD on 2026-12-01". */
+  notes?: string[]
 }
 
 export interface TradeIn {

@@ -99,4 +99,13 @@ describe("Dashboard", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Refresh data now" }))
     expect(await within(panel).findByRole("alert")).toHaveTextContent(/already running/)
   })
+
+  it("lists holdings left out of the totals because an FX rate is missing", async () => {
+    vi.mocked(api.getDashboard).mockResolvedValueOnce({
+      ...data, portfolio: { ...data.portfolio, notes: ["AAPL: missing FX rate for USD on 2026-12-01; left out of the totals"] },
+    })
+    renderDashboard()
+    const list = await screen.findByRole("list", { name: "Portfolio warnings" })
+    expect(list).toHaveTextContent("AAPL: missing FX rate for USD on 2026-12-01")
+  })
 })

@@ -21,8 +21,10 @@ TOP_IDEAS = 5
 def _portfolio_summary(session: Session) -> PortfolioSummary:
     today = date.today()
     held = holdings(session, today)
-    value = sum(h.value_eur for h in held if h.value_eur is not None)
-    cost = sum(h.cost_eur for h in held if h.value_eur is not None)
+    valued = [h for h in held if h.value_eur is not None and h.cost_eur is not None]
+    value = sum(h.value_eur for h in valued)
+    cost = sum(h.cost_eur for h in valued)
+    notes = [f"{h.instrument.symbol}: {n}; left out of the totals" for h in held for n in h.notes]
     opp_value = 0.0
     for h in held:
         if h.value_eur is None or h.qty <= 0:
@@ -40,7 +42,7 @@ def _portfolio_summary(session: Session) -> PortfolioSummary:
     opp_pct = opp_value / value * 100 if value else 0.0
     return PortfolioSummary(
         value_eur=value, cost_eur=cost, unrealised_eur=value - cost, allocation=allocation,
-        opportunity_pct=opp_pct, opportunity_cap_pct=cap, cap_exceeded=opp_pct > cap,
+        opportunity_pct=opp_pct, opportunity_cap_pct=cap, cap_exceeded=opp_pct > cap, notes=notes,
     )
 
 

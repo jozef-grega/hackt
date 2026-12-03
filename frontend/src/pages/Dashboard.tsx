@@ -102,6 +102,12 @@ function Placeholder({ className }: { className?: string }) {
 function PortfolioStats({ portfolio: p }: { portfolio: PortfolioSummary }) {
   const returnPct = p.cost_eur ? (p.unrealised_eur / p.cost_eur) * 100 : null
   return (
+    <>
+    {p.notes && p.notes.length > 0 && (
+      <ul aria-label="Portfolio warnings" className="flex flex-col gap-1 rounded-lg border border-warn/50 bg-warn/10 px-4 py-2.5 text-[0.8125rem] text-warn">
+        {p.notes.map((n) => <li key={n}>{n}</li>)}
+      </ul>
+    )}
     <div className="grid gap-3 sm:grid-cols-3">
       <StatCard primary label="Portfolio value" value={formatEur(p.value_eur)} hint="Core and opportunity" />
       <StatCard label="Invested" value={formatEur(p.cost_eur)} hint="Cost of open positions" />
@@ -113,6 +119,7 @@ function PortfolioStats({ portfolio: p }: { portfolio: PortfolioSummary }) {
         hint="before tax"
       />
     </div>
+    </>
   )
 }
 

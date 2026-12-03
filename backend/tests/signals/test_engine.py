@@ -216,3 +216,17 @@ def test_valuation_low_uses_stored_pe_history(session):
     val = next(e for e in evaluate_all(session, TODAY) if e.detector == "valuation_low")
     assert val.payload["price_only"] is False
     assert val.payload["metrics"]["pe_now"] == 12.0 and "cheap_pe" in val.payload["metrics"]
+
+
+def test_missing_fx_keeps_signal_without_after_tax(session, monkeypatch):
+    from app.data.fx import FxMissing
+    from app.signals import engine
+
+    dip_setup(session)
+
+    def no_rate(*a, **kw):
+        raise FxMissing("USD", TODAY)
+
+    monkeypatch.setattr(engine, "year_summary", no_rate)
+    dip = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
+    assert dip.payload["after_tax_eur"] is None
