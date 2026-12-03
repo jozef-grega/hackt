@@ -1,0 +1,117 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter } from "react-router"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import Ideas from "./Ideas"
+import * as api from "@/lib/api"
+import { isoDay } from "@/lib/format"
+import type { Signal } from "@/lib/types"
+import { instrumentsFixture, settingsFixture } from "@/test/fixtures"
+
+const dip: Signal = {
+  id: 11, detector: "quality_dip", label: "Quality dip", instrument: { id: 4, symbol: "MSFT", name: "Microsoft" },
+  date: "2026-12-02", score: 78, status: "new",
+  payload: {
+    reasons: ["Down 22% from its 52-week high of 520.00.", "Revenue is still growing 15% a year."],
+    metrics: { price: 405.6, annual_volatility: 0.27, max_drawdown: 37.1, drawdown_pct: 22 },
+    exit_target: 520, stop: 344.76, price_only: false, after_tax_eur: 228.4,
+    backtest: { signals: 40, hit_rate: { 21: 0.55, 63: 0.625, 126: 0.6, 252: null }, avg_return: {}, first_date: "2019-03-01", last_date: "2026-10-01" },
+    analyst_note: "Cloud growth intact; watch capex guidance.",
+  },
+}
+
+const breakout: Signal = {
+  id: 12, detector: "trend_breakout", label: "Trend breakout", instrument: { id: 3, symbol: "ASML", name: "ASML Holding" },
+  date: "2026-12-01", score: 64, status: "seen", payload: { reasons: ["Closed at a new 52-week high."], price_only: true },
+}
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  listSignals: vi.fn(async () => [breakout, dip]),
+  listInstruments: vi.fn(async () => instrumentsFixture),
+  getSettings: vi.fn(async () => settingsFixture),
+  getDashboard: vi.fn(async () => ({ sources: [], data_as_of: "2026-12-02" })),
+  updateSignal: vi.fn(async (id: number, status: string) => ({ ...dip, id, status })),
+  addTrade: vi.fn(),
+}))
+
+function renderIdeas() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><Ideas /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe("Ideas", () => {
+  beforeEach(() => {
+    vi.mocked(api.addTrade).mockReset()
+    vi.mocked(api.updateSignal).mockClear()
+  })
+
+  it("shows reasons, levels, the hypothetical after-tax figure, backtest hit rate and analyst note", async () => {
+    renderIdeas()
+    const card = await screen.findByRole("article", { name: /MSFT/ })
+    expect(within(card).getByRole("list", { name: "Reasons" })).toHaveTextContent("Revenue is still growing")
+    expect(within(card).getByText(/Hypothetical 1\s000,00\s€ position, sold at the target/)).toBeInTheDocument()
+    expect(within(card).getByText(/\+228,40\s€/)).toBeInTheDocument()
+    expect(within(card).getByText("63 %")).toBeInTheDocument()
+    expect(within(card).getByText(/Cloud growth intact/)).toBeInTheDocument()
+    expect(within(card).getByText("Volatility, a year")).toBeInTheDocument()
+    // New ideas come first, and the price-only idea is tagged.
+    const cards = screen.getAllByRole("article")
+    expect(cards[0]).toHaveAccessibleName(/MSFT/)
+    expect(within(cards[1]).getByText("price-only")).toBeInTheDocument()
+    expect(screen.getAllByText(/Not financial advice/).length).toBeGreaterThan(0)
+  })
+
+  it("\"I bought this\" prefills the trade from the idea and marks the idea acted on once saved", async () => {
+    vi.mocked(api.addTrade).mockResolvedValue({
+      id: 70, date: isoDay(), instrument_id: 4, side: "buy", qty: 2, price: 405.6, fees: 0, currency: "USD", bucket_tag: "opportunity",
+    })
+    renderIdeas()
+    const card = await screen.findByRole("article", { name: /MSFT/ })
+    fireEvent.click(within(card).getByRole("button", { name: "I bought this" }))
+
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByLabelText("Instrument")).toHaveValue("4")
+    expect(within(dialog).getByRole("radio", { name: "Opportunity" })).toBeChecked()
+    expect(within(dialog).getByRole("radio", { name: "Buy" })).toBeChecked()
+    expect(within(dialog).getByLabelText(/^Target price \(USD\)/)).toHaveValue("520")
+    expect(within(dialog).getByLabelText(/^Stop price \(USD\)/)).toHaveValue("344,76")
+    expect(within(dialog).getByLabelText("Date")).toHaveValue(isoDay())
+
+    fireEvent.change(within(dialog).getByLabelText("Quantity"), { target: { value: "2" } })
+    fireEvent.change(within(dialog).getByLabelText(/^Price per unit/), { target: { value: "405,60" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save trade" }))
+
+    await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(11, "acted"))
+    expect(api.addTrade).toHaveBeenCalledWith({
+      date: isoDay(), instrument_id: 4, side: "buy", qty: 2, price: 405.6, fees: 0, currency: "USD",
+      bucket_tag: "opportunity", signal_event_id: 11, target_price: 520, stop_price: 344.76, note: null,
+    })
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  })
+
+  it("does not mark the idea acted on when the trade is refused", async () => {
+    vi.mocked(api.addTrade).mockRejectedValue(new api.ApiError(422, "trade currency EUR does not match MSFT's listing currency USD"))
+    renderIdeas()
+    fireEvent.click(within(await screen.findByRole("article", { name: /MSFT/ })).getByRole("button", { name: "I bought this" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText("Quantity"), { target: { value: "1" } })
+    fireEvent.change(within(dialog).getByLabelText(/^Price per unit/), { target: { value: "400" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save trade" }))
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("does not match")
+    expect(api.updateSignal).not.toHaveBeenCalled()
+  })
+
+  it("marks an idea seen or dismisses it", async () => {
+    renderIdeas()
+    const card = await screen.findByRole("article", { name: /MSFT/ })
+    fireEvent.click(within(card).getByRole("button", { name: "Mark seen" }))
+    await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(11, "seen"))
+    fireEvent.click(within(screen.getByRole("article", { name: /ASML/ })).getByRole("button", { name: "Dismiss" }))
+    await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(12, "dismissed"))
+  })
+})

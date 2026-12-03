@@ -23,3 +23,25 @@ export function distributionLabel(accumulating: boolean | null): string {
   if (accumulating === null) return "—"
   return accumulating ? "Accumulating" : "Distributing"
 }
+
+/** Detector names as the backend labels them (`notify.policy.DETECTOR_LABELS`). */
+export const DETECTOR_LABELS: Record<string, string> = {
+  quality_dip: "Quality dip",
+  trend_breakout: "Trend breakout",
+  oversold_quality: "Oversold quality",
+  valuation_low: "Valuation low",
+  tax_free_milestone: "Tax-free soon",
+  allocation_drift: "Allocation drift",
+  position_target_hit: "Target reached",
+  position_stop_hit: "Stop level hit",
+}
+
+/** Ideas you act on by buying; position alerts are acted on by selling. */
+export const BUY_DETECTORS = new Set(["quality_dip", "trend_breakout", "oversold_quality", "valuation_low"])
+export const SELL_DETECTORS = new Set(["position_target_hit", "position_stop_hit"])
+
+export function bucketTagLabel(tag: string): string {
+  if (tag === "core") return "Core"
+  if (tag === "opportunity") return "Opportunity"
+  return tag
+}

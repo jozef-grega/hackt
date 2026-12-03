@@ -29,3 +29,20 @@ describe("parseAmount", () => {
     expect(parseAmount(raw)).toBeNull()
   })
 })
+
+describe("parseAmount with more decimals", () => {
+  it.each([
+    ["0,125", 4, 0.125],
+    ["12.3456", 4, 12.3456],
+    ["1.000,1234", 4, 1000.1234],
+    ["1,125", 4, 1125],
+    ["0.000001", 6, 0.000001],
+  ])("reads %j (up to %d decimals) as %d", (raw, digits, expected) => {
+    expect(parseAmount(raw, digits)).toBe(expected)
+  })
+
+  it("still caps the decimal part", () => {
+    expect(parseAmount("1,12345", 4)).toBeNull()
+    expect(parseAmount("0,125")).toBeNull()
+  })
+})

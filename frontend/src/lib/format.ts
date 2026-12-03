@@ -74,3 +74,30 @@ export function formatDateTime(d: string | Date | null | undefined): string {
   const date = parseDate(d)
   return Number.isNaN(date.getTime()) ? DASH : dateTimeFmt.format(date)
 }
+
+/** A local calendar day as the API's `YYYY-MM-DD`. */
+export function isoDay(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** Whole calendar days from `from` to the ISO day `to` (negative when `to` is in the past). */
+export function daysUntil(to: string, from: Date = new Date()): number {
+  const target = parseDate(to)
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  return Math.round((target.getTime() - start.getTime()) / 86_400_000)
+}
+
+/** A quantity with as many decimals as it has (up to 6): `10`, `0,5`, `1 250,125`. */
+export function formatQty(n: number | null | undefined): string {
+  if (missing(n)) return DASH
+  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 6 }).format(n)
+}
+
+/** "Tax-free in 12 days" for a date ahead, "Tax-free since 3. 12. 2026" once it has passed. */
+export function taxFreeText(taxFreeDate: string, now: Date = new Date()): string {
+  const days = daysUntil(taxFreeDate, now)
+  if (days > 0) return `Tax-free in ${days} ${days === 1 ? "day" : "days"}`
+  // Keep the date on one line.
+  return `Tax-free since ${formatDate(taxFreeDate).replace(/ /g, "\u00a0")}`
+}

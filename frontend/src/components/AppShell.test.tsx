@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import { AppRoutes } from "@/App"
 import type { Dashboard } from "@/lib/types"
+import { settingsFixture } from "@/test/fixtures"
 
 const dashboard: Dashboard = {
   portfolio: {
@@ -15,7 +16,8 @@ const dashboard: Dashboard = {
   data_as_of: new Date().toISOString().slice(0, 10),
 }
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
   getDashboard: vi.fn(async () => dashboard),
   listSignals: vi.fn(async () => []),
   getInstrument: vi.fn(async () => ({
@@ -26,6 +28,9 @@ vi.mock("@/lib/api", () => ({
   })),
   getPrices: vi.fn(async () => []),
   getBacktests: vi.fn(async () => []),
+  getSettings: vi.fn(async () => settingsFixture),
+  listInstruments: vi.fn(async () => []),
+  getBuckets: vi.fn(async () => []),
 }))
 
 function renderAt(path: string) {

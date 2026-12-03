@@ -1,6 +1,138 @@
+import { useState } from "react"
+import { Disclaimer } from "@/components/Disclaimer"
+import { FreshnessBadge } from "@/components/FreshnessBadge"
 import { PageHeader } from "@/components/PageHeader"
+import { SignalCard } from "@/components/SignalCard"
+import { type TradeDraft, TradeForm } from "@/components/TradeForm"
+import { Button } from "@/components/ui/button"
+import { useDashboard, useInstruments, useSettings, useSignals, useUpdateSignal } from "@/hooks/queries"
+import { SELL_DETECTORS } from "@/lib/labels"
+import type { Signal, SignalStatus } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
-// Placeholder: built in Task 18.
+type View = "open" | "acted" | "dismissed"
+
+const VIEWS: { key: View; label: string; statuses: SignalStatus[] }[] = [
+  { key: "open", label: "To review", statuses: ["new", "seen"] },
+  { key: "acted", label: "Acted on", statuses: ["acted"] },
+  { key: "dismissed", label: "Dismissed", statuses: ["dismissed"] },
+]
+
+const EMPTY: Record<View, string> = {
+  open: "Nothing to review. Ideas appear after the evening data update, when a detector finds something worth a look.",
+  acted: "No ideas acted on yet. Use \"I bought this\" on an idea to record the trade and track its target and stop.",
+  dismissed: "Nothing dismissed.",
+}
+
+/** New first, then by score, then newest. */
+function byPriority(a: Signal, b: Signal): number {
+  if (a.status !== b.status && (a.status === "new" || b.status === "new")) return a.status === "new" ? -1 : 1
+  return b.score - a.score || b.date.localeCompare(a.date)
+}
+
+/** Rounded to cents, so a prefilled level reads like a typed one. */
+const cents = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : null)
+
+function draftFor(s: Signal): TradeDraft {
+  const sell = SELL_DETECTORS.has(s.detector)
+  return {
+    instrument_id: s.instrument?.id,
+    side: sell ? "sell" : "buy",
+    bucket_tag: "opportunity",
+    signal_event_id: s.id,
+    target_price: sell ? null : cents(s.payload.exit_target),
+    stop_price: sell ? null : cents(s.payload.stop),
+  }
+}
+
 export default function Ideas() {
-  return <PageHeader title="Ideas" description="Signals worth a look, ranked by score. Mark them seen, dismiss them, or record a trade." />
+  const [view, setView] = useState<View>("open")
+  const [trading, setTrading] = useState<Signal | null>(null)
+  const signals = useSignals()
+  const instruments = useInstruments()
+  const settings = useSettings()
+  const dashboard = useDashboard()
+  const update = useUpdateSignal()
+
+  const all = signals.data ?? []
+  const current = VIEWS.find((v) => v.key === view)!
+  const shown = all.filter((s) => current.statuses.includes(s.status)).sort(byPriority)
+  const currencyOf = (id: number | undefined) => instruments.data?.find((i) => i.id === id)?.currency ?? null
+
+  return (
+    <>
+      <PageHeader
+        title="Ideas"
+        description="Signals worth a look, ranked by score. Each shows its reasons, its downside, and how this kind of signal has done before."
+        actions={dashboard.data && <FreshnessBadge dataAsOf={dashboard.data.data_as_of} sources={dashboard.data.sources} />}
+      />
+
+      <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+        {VIEWS.map((v) => {
+          const count = all.filter((s) => v.statuses.includes(s.status)).length
+          return (
+            <button
+              key={v.key}
+              type="button"
+              aria-pressed={view === v.key}
+              onClick={() => setView(v.key)}
+              className={cn(
+                "inline-flex h-8 items-center gap-2 rounded-full border px-3.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                view === v.key ? "border-brass/50 bg-brass/10 font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {v.label}
+              <span className="tabular text-xs text-muted-foreground">{signals.data ? count : ""}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <Disclaimer />
+
+      {update.isError && (
+        <p role="alert" className="text-sm text-destructive first-letter:uppercase">
+          Couldn't update the idea: {update.error.message}
+        </p>
+      )}
+
+      {signals.isPending ? (
+        <div aria-busy="true" className="flex flex-col gap-4">
+          <span className="sr-only">Loading ideas…</span>
+          {[0, 1].map((i) => <div key={i} aria-hidden className="h-56 animate-pulse rounded-lg bg-muted/40 motion-reduce:animate-none" />)}
+        </div>
+      ) : signals.isError ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/50 bg-warn/10 px-4 py-3 text-sm">
+          <span className="text-warn">Couldn't load ideas: {signals.error.message}.</span>
+          <Button size="sm" variant="outline" onClick={() => void signals.refetch()}>Retry</Button>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="max-w-prose rounded-lg border border-dashed px-4 py-6 text-sm text-muted-foreground">{EMPTY[view]}</p>
+      ) : (
+        <ul aria-label={current.label} className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-2">
+          {shown.map((s) => (
+            <li key={s.id} className="min-w-0">
+              <SignalCard
+                signal={s}
+                currency={currencyOf(s.instrument?.id)}
+                positionEur={settings.data?.alert_position_eur ?? null}
+                busy={update.isPending && update.variables?.id === s.id}
+                onStatus={(status) => update.mutate({ id: s.id, status })}
+                onTrade={() => setTrading(s)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <TradeForm
+        open={trading !== null}
+        onOpenChange={(open) => { if (!open) setTrading(null) }}
+        initial={trading ? draftFor(trading) : undefined}
+        title={trading && SELL_DETECTORS.has(trading.detector) ? `Record the sale of ${trading.instrument?.symbol}` : `Record your ${trading?.instrument?.symbol ?? ""} buy`}
+        description="Enter it as it shows in your XTB history. The idea is then marked as acted on."
+        onSaved={() => { if (trading) update.mutate({ id: trading.id, status: "acted" }) }}
+      />
+    </>
+  )
 }
