@@ -1,5 +1,6 @@
 import { lazy, type ReactNode, Suspense } from "react"
 import { Link } from "react-router"
+import { Button } from "@/components/ui/button"
 import { DepositPlanner } from "@/components/DepositPlanner"
 import { Disclaimer } from "@/components/Disclaimer"
 import { FreshnessBadge } from "@/components/FreshnessBadge"
@@ -11,7 +12,7 @@ import { useDashboard } from "@/hooks/queries"
 import { formatDate, formatDateTime, formatEur, formatPct } from "@/lib/format"
 import { hasFailed } from "@/lib/freshness"
 import { toneOf } from "@/lib/tone"
-import type { Signal, SourceStatus } from "@/lib/types"
+import type { Dashboard as DashboardData, PortfolioSummary, Signal, SourceStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const TOP_IDEAS = 5
@@ -79,68 +80,110 @@ function SourceRow({ source }: { source: SourceStatus }) {
   )
 }
 
+function LoadError({ message, hasData, onRetry }: { message: string; hasData: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warn/50 bg-warn/10 px-4 py-3 text-sm">
+      <p>
+        <span className="font-medium text-warn">Couldn't load the dashboard: {message}.</span>{" "}
+        {hasData
+          ? "Showing the figures from the last successful load."
+          : "Portfolio figures, ideas and data freshness appear once it loads."}
+      </p>
+      <Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>
+    </div>
+  )
+}
+
+function Placeholder({ className }: { className?: string }) {
+  return <div aria-hidden className={cn("animate-pulse rounded-lg border bg-card motion-reduce:animate-none", className)} />
+}
+
+function PortfolioStats({ portfolio: p }: { portfolio: PortfolioSummary }) {
+  const returnPct = p.cost_eur ? (p.unrealised_eur / p.cost_eur) * 100 : null
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <StatCard primary label="Portfolio value" value={formatEur(p.value_eur)} hint="Core and opportunity" />
+      <StatCard label="Invested" value={formatEur(p.cost_eur)} hint="Cost of open positions" />
+      <StatCard
+        label="Unrealised"
+        value={formatEur(p.unrealised_eur, { signed: true })}
+        delta={returnPct === null ? undefined : formatPct(returnPct, { signed: true })}
+        tone={toneOf(p.unrealised_eur)}
+        hint="before tax"
+      />
+    </div>
+  )
+}
+
+/** Allocation, opportunity share, top ideas and sources: everything that comes from GET /dashboard. */
+function DashboardPanels({ data }: { data: DashboardData }) {
+  const p = data.portfolio
+  const ideas = data.top_ideas.slice(0, TOP_IDEAS)
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+        <Panel id="allocation" title="Allocation">
+          <Suspense fallback={<div className="h-42" aria-hidden />}>
+            <AllocationChart allocation={p.allocation} />
+          </Suspense>
+        </Panel>
+        <Panel id="opportunity" title="Opportunity share">
+          <OpportunityShare pct={p.opportunity_pct} capPct={p.opportunity_cap_pct} exceeded={p.cap_exceeded} />
+        </Panel>
+      </div>
+
+      <Panel id="top-ideas" title="Top ideas" className="lg:col-span-7"
+             aside={<Link to="/ideas" className="text-sm text-brass hover:underline">All ideas</Link>}>
+        {ideas.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No new ideas. Nothing needs your attention today.</p>
+        ) : (
+          <ul aria-label="Top ideas" className="-mx-4 divide-y border-y sm:-mx-5">
+            {ideas.map((s) => <IdeaRow key={s.id} signal={s} />)}
+          </ul>
+        )}
+        <Disclaimer />
+      </Panel>
+
+      <Panel id="sources" title="Data sources" className="lg:col-span-5">
+        <FreshnessBadge dataAsOf={data.data_as_of} sources={data.sources} className="self-start" />
+        {data.sources.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No data refresh has run yet. Prices appear after the first one.</p>
+        ) : (
+          <ul aria-label="Sources" className="divide-y">
+            {data.sources.map((s) => <SourceRow key={s.source} source={s} />)}
+          </ul>
+        )}
+      </Panel>
+    </>
+  )
+}
+
 export default function Dashboard() {
-  const { data } = useDashboard()
-  const p = data?.portfolio
-  const returnPct = p && p.cost_eur ? (p.unrealised_eur / p.cost_eur) * 100 : null
-  const ideas = data?.top_ideas.slice(0, TOP_IDEAS) ?? []
+  const dashboard = useDashboard()
+  const { data } = dashboard
 
   return (
     <>
       <PageHeader title="Dashboard" description="Your plan at a glance: what you hold, and what deserves a look." />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard primary label="Portfolio value" value={formatEur(p?.value_eur)} hint="Core and opportunity" />
-        <StatCard label="Invested" value={formatEur(p?.cost_eur)} hint="Cost of open positions" />
-        <StatCard
-          label="Unrealised"
-          value={formatEur(p?.unrealised_eur, { signed: true })}
-          delta={returnPct === null ? undefined : formatPct(returnPct, { signed: true })}
-          tone={toneOf(p?.unrealised_eur)}
-          hint="before tax"
-        />
-      </div>
+      {dashboard.isError && (
+        <LoadError message={dashboard.error.message} hasData={!!data} onRetry={() => void dashboard.refetch()} />
+      )}
+
+      {dashboard.isPending && (
+        <div aria-busy="true" className="grid gap-3 sm:grid-cols-3">
+          <span className="sr-only">Loading your portfolio…</span>
+          <Placeholder className="h-34" />
+          <Placeholder className="h-34" />
+          <Placeholder className="h-34" />
+        </div>
+      )}
+      {data && <PortfolioStats portfolio={data.portfolio} />}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-12">
         <DepositPlanner className="lg:col-span-7" />
-
-        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
-          <Panel id="allocation" title="Allocation">
-            {p && (
-              <Suspense fallback={<div className="h-42" aria-hidden />}>
-                <AllocationChart allocation={p.allocation} />
-              </Suspense>
-            )}
-          </Panel>
-          <Panel id="opportunity" title="Opportunity share">
-            {p && <OpportunityShare pct={p.opportunity_pct} capPct={p.opportunity_cap_pct} exceeded={p.cap_exceeded} />}
-          </Panel>
-        </div>
-
-        <Panel id="top-ideas" title="Top ideas" className="lg:col-span-7"
-               aside={<Link to="/ideas" className="text-sm text-brass hover:underline">All ideas</Link>}>
-          {data && ideas.length === 0 && (
-            <p className="text-sm text-muted-foreground">No new ideas. Nothing needs your attention today.</p>
-          )}
-          {ideas.length > 0 && (
-            <ul aria-label="Top ideas" className="-mx-4 divide-y border-y sm:-mx-5">
-              {ideas.map((s) => <IdeaRow key={s.id} signal={s} />)}
-            </ul>
-          )}
-          <Disclaimer />
-        </Panel>
-
-        <Panel id="sources" title="Data sources" className="lg:col-span-5">
-          {data && <FreshnessBadge dataAsOf={data.data_as_of} sources={data.sources} className="self-start" />}
-          {data && data.sources.length === 0 && (
-            <p className="text-sm text-muted-foreground">No data refresh has run yet. Prices appear after the first one.</p>
-          )}
-          {!!data?.sources.length && (
-            <ul aria-label="Sources" className="divide-y">
-              {data.sources.map((s) => <SourceRow key={s.source} source={s} />)}
-            </ul>
-          )}
-        </Panel>
+        {dashboard.isPending && <Placeholder className="h-80 lg:col-span-5" />}
+        {data && <DashboardPanels data={data} />}
       </div>
     </>
   )

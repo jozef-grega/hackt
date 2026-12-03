@@ -3,16 +3,10 @@ import { Check, Copy } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Disclaimer } from "@/components/Disclaimer"
 import { useInstrument, usePlanDeposit } from "@/hooks/queries"
+import { parseAmount } from "@/lib/amount"
 import { formatDate, formatEur } from "@/lib/format"
 import type { PlanLine } from "@/lib/types"
 import { cn } from "@/lib/utils"
-
-/** Parse "1 000,50", "1000.5" or "1000" into a number; NaN when it isn't one. */
-function parseAmount(raw: string): number {
-  const cleaned = raw.replace(/[\s €]/g, "").replace(",", ".")
-  if (!/^\d+(\.\d+)?$/.test(cleaned)) return Number.NaN
-  return Number(cleaned)
-}
 
 /** Plain-text order line, as pasted into notes or the XTB search box. */
 function orderText(line: Pick<PlanLine, "amount_eur" | "symbol">): string {
@@ -82,7 +76,12 @@ export function DepositPlanner({ className }: { className?: string }) {
   function onSubmit(e: FormEvent) {
     e.preventDefault()
     const amount = parseAmount(raw)
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (amount === null) {
+      setInputError("Enter an amount in EUR, such as 1 000 or 250,50.")
+      plan.reset()
+      return
+    }
+    if (amount <= 0) {
       setInputError("Enter an amount in EUR, more than 0.")
       plan.reset()
       return

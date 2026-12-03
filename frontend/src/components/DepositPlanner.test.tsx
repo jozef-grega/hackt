@@ -48,7 +48,13 @@ beforeEach(() => {
     ({ 1: detail(1, "VWCE", "XETRA", "EUR"), 2: detail(2, "CNDX", "LSE", "USD"), 3: detail(3, "IUIT", "LSE", "USD") })[id]!)
 })
 
-afterEach(() => vi.clearAllMocks())
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+
+afterEach(() => {
+  vi.clearAllMocks()
+  if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard)
+  else Reflect.deleteProperty(navigator, "clipboard")
+})
 
 describe("DepositPlanner", () => {
   it("explains the first deposit before any plan is made", () => {
@@ -74,6 +80,20 @@ describe("DepositPlanner", () => {
     renderPlanner()
     submit("250,50")
     await waitFor(() => expect(api.planDeposit).toHaveBeenCalledWith(250.5))
+  })
+
+  it("reads a Slovak thousands separator as thousands, not as a decimal point", async () => {
+    renderPlanner()
+    submit("1.000")
+    await waitFor(() => expect(api.planDeposit).toHaveBeenCalledWith(1000))
+  })
+
+  it("rejects an ambiguous amount inline without calling the server", () => {
+    renderPlanner()
+    submit("1.000.5")
+    expect(screen.getByRole("alert")).toHaveTextContent(/such as 1 000 or 250,50/)
+    expect(screen.getByLabelText(/amount to invest/i)).toHaveAttribute("aria-invalid", "true")
+    expect(api.planDeposit).not.toHaveBeenCalled()
   })
 
   it("rejects a non-positive amount without calling the server", () => {

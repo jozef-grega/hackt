@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import Dashboard from "./Dashboard"
+import * as api from "@/lib/api"
+import { ApiError } from "@/lib/api"
 import type { Dashboard as DashboardData, Signal } from "@/lib/types"
 
 const idea = (id: number, instrument: Signal["instrument"], reasons: string[]): Signal => ({
@@ -28,7 +30,10 @@ const data: DashboardData = {
   data_as_of: "2026-12-02",
 }
 
-vi.mock("@/lib/api", () => ({ getDashboard: vi.fn(async () => data) }))
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  getDashboard: vi.fn(async () => data),
+}))
 
 function renderDashboard() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -60,5 +65,25 @@ describe("Dashboard", () => {
     const table = await screen.findByRole("table")
     expect(within(table).getByRole("row", { name: /World/ })).toHaveTextContent("−5,0 pp")
     expect(screen.getByText(/Failed .*timeout/)).toBeInTheDocument()
+  })
+
+  it("shows a loading state instead of empty figures while the dashboard loads", () => {
+    vi.mocked(api.getDashboard).mockReturnValueOnce(new Promise(() => {}))
+    renderDashboard()
+    expect(screen.getByText(/loading your portfolio/i)).toBeInTheDocument()
+    expect(screen.queryByText("—")).not.toBeInTheDocument()
+  })
+
+  it("says the dashboard failed to load, with the reason and a retry, instead of showing dashes", async () => {
+    vi.mocked(api.getDashboard).mockRejectedValueOnce(new ApiError(500, "database is locked"))
+    renderDashboard()
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(/couldn't load the dashboard/i)
+    expect(alert).toHaveTextContent("database is locked")
+    expect(screen.queryByText("—")).not.toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Data sources" })).not.toBeInTheDocument()
+
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }))
+    expect(await screen.findByRole("list", { name: "Top ideas" })).toBeInTheDocument()
   })
 })
