@@ -15,9 +15,10 @@ class WindowsToastChannel:
     key: Literal["pc", "phone"] = "pc"
 
     def send(self, title: str, body: str, url: str) -> None:
-        from win11toast import toast  # lazy: Windows-only dependency
+        from win11toast import notify  # lazy: Windows-only dependency
 
-        toast(title, body, on_click=url)
+        # notify() returns immediately; toast() would block until dismissed and stall the scheduler.
+        notify(title, body, on_click=url)
 
 
 class NtfyChannel:

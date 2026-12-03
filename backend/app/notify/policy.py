@@ -92,7 +92,11 @@ def _try_send(session: Session, channel: Channel, event_id: int | None, title: s
     try:
         channel.send(title, body, url)
     except Exception as e:  # channel failures are logged, never raised
-        _log(session, channel, event_id, title, False, str(e), now)
+        err = str(e)
+        topic = getattr(channel, "topic", None)
+        if topic:  # the ntfy topic is a secret; httpx errors embed the URL
+            err = err.replace(topic, "***")
+        _log(session, channel, event_id, title, False, err, now)
         return False
     _log(session, channel, event_id, title, True, None, now)
     return True
@@ -108,15 +112,21 @@ def dispatch(session: Session, events: list[SignalEvent], channels: list[Channel
     active = _enabled(settings, channels)
     base = str(settings["app_base_url"]).rstrip("/")
     sent_today = _sent_today(session, now)
+    already = set(session.scalars(
+        select(NotificationLog.signal_event_id).where(
+            NotificationLog.ok.is_(True), NotificationLog.signal_event_id.is_not(None))
+    ))
     dispatched = 0
     for event in sorted(events, key=lambda e: e.score, reverse=True):
+        if event.id in already:
+            continue
         if not should_send(event, settings, now, sent_today):
             continue
         instrument = session.get(Instrument, event.instrument_id) if event.instrument_id else None
         title, body = format_message(event, instrument)
-        for ch in active:
-            _try_send(session, ch, event.id, title, body, f"{base}/ideas?event={event.id}", now)
-        if active:
+        results = [_try_send(session, ch, event.id, title, body, f"{base}/ideas?event={event.id}", now)
+                   for ch in active]
+        if any(results):
             sent_today += 1
             dispatched += 1
     session.commit()
@@ -141,10 +151,12 @@ def send_weekly_digest(session: Session, channels: list[Channel], now: datetime)
     ).all()
     if not events:
         return 0
-    names = []
+    names: list[str] = []
     for e in events:
         inst = session.get(Instrument, e.instrument_id) if e.instrument_id else None
-        names.append(inst.symbol if inst else "Portfolio")
+        name = inst.symbol if inst else "Portfolio"
+        if name not in names:
+            names.append(name)
     return _send_plain(session, settings, channels, "Top ideas this week: " + ", ".join(names),
                        "Open the app for details", now)
 
