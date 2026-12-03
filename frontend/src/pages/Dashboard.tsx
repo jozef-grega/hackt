@@ -1,23 +1,97 @@
+import { lazy, type ReactNode, Suspense } from "react"
 import { Link } from "react-router"
+import { DepositPlanner } from "@/components/DepositPlanner"
+import { Disclaimer } from "@/components/Disclaimer"
+import { FreshnessBadge } from "@/components/FreshnessBadge"
+import { OpportunityShare } from "@/components/OpportunityShare"
 import { PageHeader } from "@/components/PageHeader"
 import { ScorePill } from "@/components/ScorePill"
 import { StatCard } from "@/components/StatCard"
 import { useDashboard } from "@/hooks/queries"
-import { formatDate, formatEur, formatPct } from "@/lib/format"
+import { formatDate, formatDateTime, formatEur, formatPct } from "@/lib/format"
+import { hasFailed } from "@/lib/freshness"
 import { toneOf } from "@/lib/tone"
+import type { Signal, SourceStatus } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
-// Placeholder: Task 16 builds the full dashboard (allocation, deposit planner, sources).
+const TOP_IDEAS = 5
+
+// Recharts is heavy; load it with the chart so the app shell stays small.
+const AllocationChart = lazy(() =>
+  import("@/components/AllocationChart").then((m) => ({ default: m.AllocationChart })))
+
+function Panel({ id, title, aside, children, className }: {
+  id: string; title: string; aside?: ReactNode; children: ReactNode; className?: string
+}) {
+  return (
+    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5", className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** First reason the detector gave, as one line. */
+function reasonOf(s: Signal): string | null {
+  const reasons = s.payload.reasons
+  return Array.isArray(reasons) && typeof reasons[0] === "string" ? reasons[0] : null
+}
+
+function IdeaRow({ signal }: { signal: Signal }) {
+  const reason = reasonOf(signal)
+  const to = signal.instrument ? `/instrument/${signal.instrument.id}` : "/ideas"
+  return (
+    <li>
+      <Link to={to} className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent/50">
+        <ScorePill score={signal.score} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">
+            {signal.instrument?.symbol ?? "Portfolio"}{" "}
+            <span className="font-normal text-muted-foreground">{signal.label}</span>
+          </span>
+          {reason && <span className="mt-0.5 line-clamp-2 text-[0.8125rem] text-muted-foreground sm:line-clamp-1">{reason}</span>}
+        </span>
+        <span className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular">{formatDate(signal.date)}</span>
+      </Link>
+    </li>
+  )
+}
+
+function SourceRow({ source }: { source: SourceStatus }) {
+  const failed = hasFailed(source)
+  return (
+    <li data-failed={failed} className="flex flex-col gap-0.5 py-2.5 text-sm">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="font-medium capitalize">{source.source}</span>
+        <span className="text-xs text-muted-foreground tabular">
+          {source.last_success ? `Updated ${formatDateTime(source.last_success)}` : "Never updated"}
+        </span>
+      </span>
+      {failed && (
+        <span className="text-[0.8125rem] text-warn">
+          Failed {formatDateTime(source.last_failure)}{source.last_error ? `: ${source.last_error}` : ""}
+        </span>
+      )}
+    </li>
+  )
+}
+
 export default function Dashboard() {
   const { data } = useDashboard()
   const p = data?.portfolio
   const returnPct = p && p.cost_eur ? (p.unrealised_eur / p.cost_eur) * 100 : null
+  const ideas = data?.top_ideas.slice(0, TOP_IDEAS) ?? []
 
   return (
     <>
       <PageHeader title="Dashboard" description="Your plan at a glance: what you hold, and what deserves a look." />
+
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard primary label="Portfolio value" value={formatEur(p?.value_eur)} hint="Core and opportunity" />
-        <StatCard label="Invested" value={formatEur(p?.cost_eur)} />
+        <StatCard label="Invested" value={formatEur(p?.cost_eur)} hint="Cost of open positions" />
         <StatCard
           label="Unrealised"
           value={formatEur(p?.unrealised_eur, { signed: true })}
@@ -26,30 +100,48 @@ export default function Dashboard() {
           hint="before tax"
         />
       </div>
-      <section aria-labelledby="top-ideas" className="flex flex-col gap-3">
-        <h2 id="top-ideas" className="text-lg font-semibold">Top ideas</h2>
-        {data && data.top_ideas.length === 0 && (
-          <p className="text-sm text-muted-foreground">No new ideas. Nothing needs your attention today.</p>
-        )}
-        {!!data?.top_ideas.length && (
-          <ul className="divide-y rounded-lg border bg-card">
-            {data.top_ideas.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                <ScorePill score={s.score} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {s.instrument ? (
-                      <Link to={`/instrument/${s.instrument.id}`} className="hover:underline">{s.instrument.symbol}</Link>
-                    ) : "Portfolio"}{" "}
-                    <span className="font-normal text-muted-foreground">{s.label}</span>
-                  </p>
-                </div>
-                <span className="text-xs text-muted-foreground tabular">{formatDate(s.date)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-12">
+        <DepositPlanner className="lg:col-span-7" />
+
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
+          <Panel id="allocation" title="Allocation">
+            {p && (
+              <Suspense fallback={<div className="h-42" aria-hidden />}>
+                <AllocationChart allocation={p.allocation} />
+              </Suspense>
+            )}
+          </Panel>
+          <Panel id="opportunity" title="Opportunity share">
+            {p && <OpportunityShare pct={p.opportunity_pct} capPct={p.opportunity_cap_pct} exceeded={p.cap_exceeded} />}
+          </Panel>
+        </div>
+
+        <Panel id="top-ideas" title="Top ideas" className="lg:col-span-7"
+               aside={<Link to="/ideas" className="text-sm text-brass hover:underline">All ideas</Link>}>
+          {data && ideas.length === 0 && (
+            <p className="text-sm text-muted-foreground">No new ideas. Nothing needs your attention today.</p>
+          )}
+          {ideas.length > 0 && (
+            <ul aria-label="Top ideas" className="-mx-4 divide-y border-y sm:-mx-5">
+              {ideas.map((s) => <IdeaRow key={s.id} signal={s} />)}
+            </ul>
+          )}
+          <Disclaimer />
+        </Panel>
+
+        <Panel id="sources" title="Data sources" className="lg:col-span-5">
+          {data && <FreshnessBadge dataAsOf={data.data_as_of} sources={data.sources} className="self-start" />}
+          {data && data.sources.length === 0 && (
+            <p className="text-sm text-muted-foreground">No data refresh has run yet. Prices appear after the first one.</p>
+          )}
+          {!!data?.sources.length && (
+            <ul aria-label="Sources" className="divide-y">
+              {data.sources.map((s) => <SourceRow key={s.source} source={s} />)}
+            </ul>
+          )}
+        </Panel>
+      </div>
     </>
   )
 }
