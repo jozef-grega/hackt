@@ -69,10 +69,15 @@ def _differs(old: float | None, new: float | None) -> bool:
     return abs(new - old) / abs(old) > RESTATE_TOLERANCE
 
 
-def _restated(session: Session, instrument_id: int, df: pd.DataFrame) -> bool:
-    """True when a fetched row overlapping a stored one differs in close or adj_close (split/dividend)."""
+def _restated(session: Session, instrument_id: int, df: pd.DataFrame, last: date) -> bool:
+    """True when a fetched row dated before `last` differs from the stored one in close or adj_close
+    (split/dividend). The latest stored date and later are ignored: that bar may be a partial intraday
+    bar whose close legitimately moves between runs."""
     for rec in df.to_dict("records"):
-        row = session.get(PriceDaily, (instrument_id, pd.Timestamp(rec["date"]).date()))
+        day = pd.Timestamp(rec["date"]).date()
+        if day >= last:
+            continue
+        row = session.get(PriceDaily, (instrument_id, day))
         if row is not None and (_differs(row.close, _num(rec["close"]))
                                 or _differs(row.adj_close, _num(rec["adj_close"]))):
             return True
@@ -120,7 +125,7 @@ def refresh_prices(
             errors.append(f"{source.name}: {exc}")
             continue
         replace = False
-        if not df.empty and last is not None and _restated(session, instrument.id, df):
+        if not df.empty and last is not None and _restated(session, instrument.id, df, last):
             try:  # split or dividend restated the history: take it again in full
                 df = _fetch_with_retry(source, symbol, None, sleep)
                 replace = True

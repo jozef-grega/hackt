@@ -176,6 +176,19 @@ def test_split_restatement_refetches_full_history(session, inst):
     assert len(closes) == 30 and set(closes) == {10.0}  # old pre-split rows replaced
 
 
+def test_latest_bar_change_is_not_a_restatement(session, inst):
+    days = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4)]
+    refresh_prices(session, inst, [FakeSource(df=frame(*days))], sleep=no_sleep)
+    df = frame(*days)
+    df.loc[df["date"] == days[-1], ["close", "adj_close"]] = 1.8  # intraday bar moved far beyond tolerance
+    src = FakeSource(df=df)
+    result = refresh_prices(session, inst, [src], sleep=no_sleep)
+    assert src.calls == 1 and src.starts == [date(2023, 12, 25)]
+    assert result.rows_added == 0 and result.error is None
+    assert count(session) == 3
+    assert session.get(PriceDaily, (inst.id, days[-1])).close == 1.8
+
+
 def test_stooq_symbol_derivation():
     def mk(sym, cur, stooq=None):
         return Instrument(symbol=sym, yahoo_symbol=sym, stooq_symbol=stooq, name=sym, exchange="X",
