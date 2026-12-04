@@ -57,3 +57,22 @@ def test_reseed_preserves_user_xtb_flag_and_tags():
         assert inst.xtb_available is False
         assert inst.tags == []
         assert inst.name == "Apple Inc."
+
+
+def test_renamed_ticker_is_renamed_in_place_keeping_owner_flags():
+    with _session() as s:
+        seed_universe(s)
+        new = s.scalar(select(Instrument).where(Instrument.symbol == "WTI2.DE"))
+        # An older database: the same fund under its old symbol, flagged by the owner.
+        new.symbol, new.yahoo_symbol, new.currency, new.xtb_available = "WTAI.AS", "WTAI.AS", "USD", False
+        s.commit()
+        old_id = new.id
+        count = s.scalar(select(func.count()).select_from(Instrument))
+        seed_universe(s)
+        s.commit()
+        inst = s.scalar(select(Instrument).where(Instrument.symbol == "WTI2.DE"))
+        assert inst.id == old_id
+        assert (inst.yahoo_symbol, inst.currency, inst.exchange) == ("WTI2.DE", "EUR", "XETRA")
+        assert inst.xtb_available is False  # the owner's own check is kept
+        assert s.scalar(select(Instrument).where(Instrument.symbol == "WTAI.AS")) is None
+        assert s.scalar(select(func.count()).select_from(Instrument)) == count

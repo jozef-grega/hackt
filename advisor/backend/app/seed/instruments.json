@@ -271,11 +271,14 @@
       ]
     },
     {
-      "symbol": "WTAI.AS",
-      "yahoo_symbol": "WTAI.AS",
+      "symbol": "WTI2.DE",
+      "renamed_from": [
+        "WTAI.AS"
+      ],
+      "yahoo_symbol": "WTI2.DE",
       "name": "WisdomTree Artificial Intelligence UCITS ETF",
-      "exchange": "Amsterdam",
-      "currency": "USD",
+      "exchange": "XETRA",
+      "currency": "EUR",
       "quote_unit": "major",
       "type": "etf",
       "domicile": "IE",

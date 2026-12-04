@@ -142,6 +142,20 @@ def test_first_run_seeds_and_sets_profile(sf):
     assert worker.ensure_seeded(sf) is False
 
 
+def test_later_start_refreshes_seed_fields_but_keeps_owner_choices(sf):
+    worker.ensure_seeded(sf)
+    with sf() as s:
+        world = s.scalar(select(Bucket).where(Bucket.key == "world"))
+        world.target_pct = 70  # the owner's own split
+        inst = s.scalar(select(Instrument).where(Instrument.symbol == "WTI2.DE"))
+        inst.yahoo_symbol = "stale"  # a seed field from an older release
+        s.commit()
+    assert worker.ensure_seeded(sf) is False
+    with sf() as s:
+        assert s.scalar(select(Bucket).where(Bucket.key == "world")).target_pct == 70
+        assert s.scalar(select(Instrument).where(Instrument.symbol == "WTI2.DE")).yahoo_symbol == "WTI2.DE"
+
+
 def test_intraday_targets_watchlist_and_open_opportunity_positions(sf, calls):
     with sf() as s:
         add_inst(s, 1, "WATCH", watch=True)

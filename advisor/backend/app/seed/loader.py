@@ -22,10 +22,18 @@ def _load() -> dict:
 
 
 def seed_universe(session: Session) -> int:
-    """Idempotent upsert by symbol. Returns number of seeded instruments."""
+    """Idempotent upsert by symbol. Returns number of seeded instruments.
+
+    An entry's `renamed_from` lists symbols it used to have: a stored instrument under an old symbol
+    is renamed in place, so its history, trades and the owner's flags stay with it.
+    """
     items = _load()["instruments"]
     for item in items:
         inst = session.scalar(select(Instrument).where(Instrument.symbol == item["symbol"]))
+        if inst is None and item.get("renamed_from"):
+            inst = session.scalar(select(Instrument).where(Instrument.symbol.in_(item["renamed_from"])))
+            if inst is not None:
+                inst.symbol = item["symbol"]
         if inst is None:
             inst = Instrument(symbol=item["symbol"])
             for f in _INSERT_ONLY_FIELDS:

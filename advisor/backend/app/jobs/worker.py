@@ -282,14 +282,17 @@ def build_scheduler(session_factory: sessionmaker) -> BackgroundScheduler:
 
 
 def ensure_seeded(session_factory: sessionmaker) -> bool:
-    """First run (no buckets): seed the universe and apply the balanced profile. True if it ran."""
+    """Refresh the seeded universe on every start, so corrected tickers reach an existing database.
+
+    On the first run (no buckets) also apply the balanced profile. True if this was the first run.
+    """
     with session_factory() as s:
-        if s.scalar(select(Bucket.id).limit(1)) is not None:
-            return False
+        first = s.scalar(select(Bucket.id).limit(1)) is None
         seed_universe(s)
-        apply_risk_profile(s, "balanced")
+        if first:
+            apply_risk_profile(s, "balanced")
         s.commit()
-        return True
+        return first
 
 
 def last_daily_slot(now: datetime) -> datetime:
