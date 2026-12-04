@@ -19,6 +19,7 @@ export const keys = {
   tax: (year: number) => ["tax", year] as const,
   settings: ["settings"] as const,
   buckets: ["buckets"] as const,
+  search: (q: string) => ["search", q] as const,
 }
 
 function useInvalidate() {
@@ -86,6 +87,11 @@ export function useUpdateInstrument() {
     onSuccess: () => invalidate("instrument", "instruments", "signals", "dashboard"),
   })
 }
+
+/** Yahoo Finance search; idle until there are at least 2 characters. */
+export const useSymbolSearch = (q: string) =>
+  useQuery({ queryKey: keys.search(q), queryFn: () => api.searchSymbols(q), enabled: q.length >= 2,
+             staleTime: 5 * 60_000, retry: false })
 
 export function useAddInstrument() {
   const invalidate = useInvalidate()

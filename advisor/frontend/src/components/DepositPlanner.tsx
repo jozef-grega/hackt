@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react"
-import { Check, Copy } from "lucide-react"
+import { Check, ChevronRight, Copy } from "lucide-react"
+import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Disclaimer } from "@/components/Disclaimer"
 import { useInstrument, usePlanDeposit } from "@/hooks/queries"
@@ -14,10 +15,19 @@ function orderText(line: Pick<PlanLine, "amount_eur" | "symbol">): string {
   return `Buy ${formatEur(line.amount_eur)} of ${line.symbol}`
 }
 
-function ListingMeta({ instrumentId }: { instrumentId: number }) {
+/** Name, listing and a way into the same details page as Explore's, so a plan can be checked before buying. */
+function ListingLink({ instrumentId, symbol }: { instrumentId: number; symbol: string }) {
   const { data } = useInstrument(instrumentId)
-  if (!data) return null
-  return <span className="text-xs text-muted-foreground">{`${data.exchange}, ${data.currency}`}</span>
+  return (
+    <Link to={`/instrument/${instrumentId}`}
+          className="group inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <span className="truncate">
+        {data ? <><span className="font-medium text-foreground/85 group-hover:underline">{data.name}</span>
+          {` · ${data.exchange ? `${data.exchange}, ` : ""}${data.currency}`}</> : `Details of ${symbol}`}
+      </span>
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-brass" />
+    </Link>
+  )
 }
 
 type CopyState = "idle" | "copied" | "failed"
@@ -57,10 +67,8 @@ function OrderLine({ line }: { line: PlanLine }) {
   return (
     <li className="flex items-start gap-4 py-3.5">
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <span className="font-display text-lg font-semibold tabular tracking-tight select-all">{text}</span>
-          <ListingMeta instrumentId={line.instrument_id} />
-        </p>
+        <p className="font-display text-lg font-semibold tabular tracking-tight select-all">{text}</p>
+        <ListingLink instrumentId={line.instrument_id} symbol={line.symbol} />
         <p className="mt-1 text-[0.8125rem] leading-snug text-muted-foreground">{line.reason}</p>
       </div>
       <CopyButton text={text} />

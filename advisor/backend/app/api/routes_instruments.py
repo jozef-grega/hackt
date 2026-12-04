@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.analytics.cheapness import cheapness_score
 from app.analytics.indicators import rsi, sma
-from app.api.deps import get_price_source, get_symbol_info, get_session
+from app.api.deps import get_price_source, get_session, get_symbol_info, get_symbol_search
 from app.api.schemas import (InstrumentCreate, InstrumentDetail, InstrumentPatch, InstrumentRow,
-                             PricePoint)
+                             PricePoint, SearchResult)
 from app.data.fundamentals import pe_history
 from app.data.prices import is_stale, refresh_prices
 from app.data.sources import PriceSource, SourceError
@@ -193,6 +193,56 @@ def patch_instrument(instrument_id: int, body: InstrumentPatch, session: Session
     return _detail(session, inst)
 
 
+# Yahoo symbol suffixes of European exchanges, where EU retail investors buy UCITS funds.
+EUROPEAN_SUFFIXES = {
+    "DE", "F", "SG", "MU", "BE", "DU", "HM", "HA", "L", "IL", "AS", "PA", "BR", "LS", "MI", "MC", "SW", "VI",
+    "ST", "CO", "HE", "OL", "IR", "WA", "PR", "AT", "BD", "LU",
+}
+_SEARCH_TYPES = {"EQUITY": "stock", "ETF": "etf"}
+
+
+def _listing(symbol: str) -> Literal["europe", "us", "other"]:
+    if "." not in symbol:
+        return "us"
+    return "europe" if symbol.rsplit(".", 1)[1].upper() in EUROPEAN_SUFFIXES else "other"
+
+
+@router.get("/search", response_model=list[SearchResult])
+def search_symbols(
+    q: str, session: Session = Depends(get_session),
+    search: Callable[[str], list[dict]] = Depends(get_symbol_search),
+):
+    """Companies and ETFs on Yahoo Finance matching a name or ticker, for adding to the app."""
+    query = q.strip()
+    if not 2 <= len(query) <= 60:
+        raise HTTPException(422, "search for 2 to 60 characters")
+    try:
+        quotes = search(query)
+    except Exception as exc:  # network, rate limit or a changed Yahoo response
+        raise HTTPException(502, f"Yahoo search is unavailable right now: {exc}") from exc
+    results: list[SearchResult] = []
+    for qt in quotes:
+        kind = _SEARCH_TYPES.get(str(qt.get("quoteType", "")).upper())
+        symbol = str(qt.get("symbol") or "").strip()
+        if kind is None or not symbol:
+            continue
+        results.append(SearchResult(
+            symbol=symbol,
+            name=qt.get("longname") or qt.get("shortname") or symbol,
+            exchange=qt.get("exchDisp") or qt.get("exchange") or "",
+            type=kind, listing=_listing(symbol),
+        ))
+    if results:
+        known = dict(session.execute(
+            select(Instrument.yahoo_symbol, Instrument.id)
+            .where(Instrument.yahoo_symbol.in_([r.symbol for r in results]))).all())
+        for r in results:
+            r.instrument_id = known.get(r.symbol)
+    # A US-listed fund can't be bought by EU retail investors: list those last, keeping Yahoo's order otherwise.
+    results.sort(key=lambda r: r.type == "etf" and r.listing == "us")
+    return results
+
+
 @router.post("/instruments", response_model=InstrumentDetail, status_code=201)
 def add_instrument(
     body: InstrumentCreate, session: Session = Depends(get_session),
@@ -213,12 +263,15 @@ def add_instrument(
     if not currency:
         raise HTTPException(422, "currency could not be determined; please provide it")
     kind = body.type or ("etf" if str(info.get("quoteType", "")).upper() in ("ETF", "MUTUALFUND") else "stock")
+    name = body.name or info.get("longName") or info.get("shortName") or symbol
+    # UCITS funds say so in their name; the owner can still correct it on the instrument page.
+    ucits = body.ucits if body.ucits is not None else "UCITS" in name.upper()
     inst = Instrument(
         symbol=symbol, yahoo_symbol=body.yahoo_symbol,
-        name=body.name or info.get("longName") or info.get("shortName") or symbol,
+        name=name,
         exchange=body.exchange or info.get("exchange") or "",
         currency=currency, quote_unit="minor" if currency in ("GBp", "GBX") else "major",
-        type=kind, ucits=bool(body.ucits) if kind == "etf" else False,
+        type=kind, ucits=bool(ucits) if kind == "etf" else False,
         xtb_available=False, tags=["verify-on-xtb"],
     )
     session.add(inst)

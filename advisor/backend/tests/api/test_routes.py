@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_price_source, get_session, get_session_factory, get_symbol_info
+from app.api.deps import get_price_source, get_session, get_session_factory, get_symbol_info, get_symbol_search
 from app.api.main import app, mount_spa
 from app.data.sources import SourceError
 from app.db import init_db
@@ -189,6 +189,58 @@ def test_add_instrument(client, factory):
         n = s.query(PriceDaily).filter_by(instrument_id=d["id"]).count()
     assert n == 30
     assert client.post("/api/instruments", json={"yahoo_symbol": "TEST.DE"}).status_code == 409
+
+
+def test_add_instrument_marks_ucits_from_the_fund_name(client):
+    app.dependency_overrides[get_symbol_info] = lambda: (
+        lambda sym: {"quoteType": "ETF", "longName": "Some Index UCITS ETF Acc", "currency": "EUR"})
+    assert client.post("/api/instruments", json={"yahoo_symbol": "UCI.DE"}).json()["ucits"] is True
+
+
+def _search_with(quotes):
+    calls = []
+
+    def search(q):
+        calls.append(q)
+        return quotes
+    app.dependency_overrides[get_symbol_search] = lambda: search
+    return calls
+
+
+def test_search_lists_stocks_and_etfs_and_marks_known_ones(client, factory):
+    calls = _search_with([
+        {"symbol": "QQQ", "longname": "Invesco QQQ Trust", "exchDisp": "NASDAQ", "quoteType": "ETF"},
+        {"symbol": "VWCE.DE", "longname": "Vanguard FTSE All-World UCITS ETF", "exchDisp": "XETRA", "quoteType": "ETF"},
+        {"symbol": "ZZZQ", "shortname": "Zed Corp", "exchDisp": "NASDAQ", "quoteType": "EQUITY"},
+        {"symbol": "^GSPC", "shortname": "S&P 500", "quoteType": "INDEX"},
+        {"symbol": "ES=F", "shortname": "S&P futures", "quoteType": "FUTURE"},
+        {"symbol": "7203.T", "shortname": "Toyota", "exchDisp": "Tokyo", "quoteType": "EQUITY"},
+    ])
+    r = client.get("/api/search", params={"q": "  vanguard "})
+    assert r.status_code == 200 and calls == ["vanguard"]
+    rows = r.json()
+    # Indexes and futures can't be bought; the US-listed fund goes last.
+    assert [x["symbol"] for x in rows] == ["VWCE.DE", "ZZZQ", "7203.T", "QQQ"]
+    by = {x["symbol"]: x for x in rows}
+    assert by["VWCE.DE"]["instrument_id"] == _vwce(factory) and by["VWCE.DE"]["listing"] == "europe"
+    assert by["ZZZQ"] == {"symbol": "ZZZQ", "name": "Zed Corp", "exchange": "NASDAQ", "type": "stock",
+                          "listing": "us", "instrument_id": None}
+    assert by["7203.T"]["listing"] == "other" and by["QQQ"]["type"] == "etf"
+
+
+def test_search_rejects_too_short_or_long_queries(client):
+    calls = _search_with([])
+    assert client.get("/api/search", params={"q": " a "}).status_code == 422
+    assert client.get("/api/search", params={"q": "x" * 61}).status_code == 422
+    assert calls == []
+
+
+def test_search_reports_yahoo_outage_as_502(client):
+    def broken(q):
+        raise RuntimeError("timed out")
+    app.dependency_overrides[get_symbol_search] = lambda: broken
+    r = client.get("/api/search", params={"q": "nvidia"})
+    assert r.status_code == 502 and "unavailable" in r.json()["detail"]
 
 
 def test_add_instrument_without_data_is_422(client):

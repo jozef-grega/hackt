@@ -154,6 +154,17 @@ export interface InstrumentPatch {
   tags?: string[]
 }
 
+/** A Yahoo Finance match from GET /search. */
+export interface SearchResult {
+  symbol: string
+  name: string
+  exchange: string
+  type: InstrumentType
+  listing: "europe" | "us" | "other"
+  /** Already in the app: open it instead of adding it again. */
+  instrument_id: number | null
+}
+
 export interface InstrumentCreateExtra {
   symbol?: string
   name?: string

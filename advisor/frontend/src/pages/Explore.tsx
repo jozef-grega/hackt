@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/PageHeader"
 import { ScorePill } from "@/components/ScorePill"
 import { Button } from "@/components/ui/button"
 import { useInstruments } from "@/hooks/queries"
+import { useDebounced } from "@/hooks/useDebounced"
 import { formatDate, formatNumber, formatPct } from "@/lib/format"
 import { themeLabel, typeLabel } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
@@ -52,15 +53,6 @@ function withParam(params: URLSearchParams, key: string, value: string): URLSear
   return next
 }
 
-/** Delayed copy of a value, so typing doesn't send a request per keystroke. */
-function useDebounced<T>(value: T, ms = 250): T {
-  const [out, setOut] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setOut(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return out
-}
 
 function Select({ label, term, value, onChange, children }: {
   label: string; term?: TermKey; value: string; onChange: (v: string) => void; children: ReactNode
@@ -310,7 +302,7 @@ export default function Explore() {
               <Button variant="outline" size="sm" onClick={() => { setParams({}, { replace: true }); setResetKey((k) => k + 1) }}>Clear filters</Button>
             </>
           ) : (
-            <p>Your universe is empty. Add an instrument by its Yahoo symbol to start.</p>
+            <p>Your universe is empty. Find a company or ETF to start.</p>
           )}
         </div>
       )}

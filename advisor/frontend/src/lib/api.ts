@@ -1,7 +1,7 @@
 import type {
   Backtest, Bucket, Dashboard, DepositPlan, EditableSettings, Holding, InstrumentCreateExtra,
   InstrumentDetail, InstrumentFilters, InstrumentPatch, InstrumentRow, NotifyChannel, PricePoint,
-  PriceRange, RiskProfile, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
+  PriceRange, RiskProfile, SearchResult, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
 } from "./types"
 
 const BASE = "/api"
@@ -75,6 +75,7 @@ export const getPrices = (id: number, range: PriceRange = "1Y") =>
 export const updateInstrument = (id: number, patch: InstrumentPatch) =>
   request<InstrumentDetail>("PATCH", `/instruments/${id}`, patch)
 /** `yahooSymbol` is validated by the backend against the price source before it is stored. */
+export const searchSymbols = (q: string) => request<SearchResult[]>("GET", "/search", undefined, { q })
 export const addInstrument = (yahooSymbol: string, extra: InstrumentCreateExtra = {}) =>
   request<InstrumentDetail>("POST", "/instruments", { yahoo_symbol: yahooSymbol, ...extra })
 

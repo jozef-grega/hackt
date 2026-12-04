@@ -36,3 +36,14 @@ def _yahoo_info(symbol: str) -> dict:
 def get_symbol_info() -> Callable[[str], dict]:
     """Best-effort metadata lookup (quoteType, names, currency); {} when unavailable."""
     return _yahoo_info
+
+
+def _yahoo_search(query: str) -> list[dict]:
+    import yfinance as yf
+
+    return list(yf.Search(query, max_results=20, news_count=0, lists_count=0, raise_errors=True).quotes or [])
+
+
+def get_symbol_search() -> Callable[[str], list[dict]]:
+    """Yahoo Finance name and ticker search; raises when Yahoo can't be reached."""
+    return _yahoo_search

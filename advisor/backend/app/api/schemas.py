@@ -135,6 +135,16 @@ class InstrumentCreate(BaseModel):
     ucits: bool | None = None
 
 
+class SearchResult(BaseModel):
+    symbol: str
+    name: str
+    exchange: str
+    type: Literal["stock", "etf"]
+    listing: Literal["europe", "us", "other"]
+    # Set when this symbol is already in the app: open it instead of adding it again.
+    instrument_id: int | None = None
+
+
 class PricePoint(BaseModel):
     date: date
     open: float | None

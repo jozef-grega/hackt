@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DepositPlanner } from "./DepositPlanner"
 import * as api from "@/lib/api"
@@ -32,7 +33,7 @@ function renderPlanner() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <DepositPlanner />
+      <MemoryRouter><DepositPlanner /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -72,7 +73,10 @@ describe("DepositPlanner", () => {
     expect(api.planDeposit).toHaveBeenCalledWith(1000)
     expect(lines[0]).toHaveTextContent(plain(`Buy ${formatEur(600)} of VWCE`))
     expect(lines[0]).toHaveTextContent(/preferred VWCE/)
-    expect(await within(lines[0]).findByText("XETRA, EUR")).toBeInTheDocument()
+    // Each line opens the same details page as Explore, with the listing shown.
+    const link = await within(lines[0]).findByRole("link", { name: /VWCE · XETRA, EUR/ })
+    expect(link).toHaveAttribute("href", "/instrument/1")
+    expect(within(lines[1]).getByRole("link")).toHaveAttribute("href", "/instrument/2")
     expect(screen.getByLabelText("Total")).toHaveTextContent("1 000,00 €")
   })
 
