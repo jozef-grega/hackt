@@ -67,8 +67,13 @@ def actions(session: Session, today: date) -> list[dict]:
 
     # 3. Fresh buy ideas strong enough to be worth a look.
     min_score = float(settings["notify_min_score"])
-    strong = [e for e in open_events if e.detector in BUY_DETECTORS and e.status == "new"
-              and e.score >= min_score and e.date >= today - timedelta(days=IDEA_DAYS)]
+    strong: list[SignalEvent] = []
+    seen: set[int | None] = set()
+    for e in open_events:  # highest score first, so each instrument keeps its best idea
+        if (e.detector in BUY_DETECTORS and e.status == "new" and e.score >= min_score
+                and e.date >= today - timedelta(days=IDEA_DAYS) and e.instrument_id not in seen):
+            seen.add(e.instrument_id)
+            strong.append(e)
     if strong:
         best = strong[0]
         label = DETECTOR_LABELS.get(best.detector, best.detector).lower()

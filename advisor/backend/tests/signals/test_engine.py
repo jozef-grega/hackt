@@ -7,7 +7,7 @@ import pytest
 from app.db import init_db, set_setting
 from app.models import Bucket, FundamentalSnapshot, FxDaily, Instrument, PriceDaily, SignalEvent, Trade
 from app.portfolio.tax import TaxParams, estimate_sale_tax
-from app.signals.engine import evaluate_all, monitor_positions
+from app.signals.engine import evaluate_all, monitor_positions, rescore_open_ideas
 from tests.signals.test_detectors import GOOD, dipped
 
 TODAY = date(2026, 12, 3)
@@ -63,8 +63,8 @@ def test_payload_contains_after_tax_on_1000(session):
     dip_setup(session)
     ev = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
     p = ev.payload
-    assert p["exit_target"] == 150.0 and p["instrument_id"] == 1
-    gain = 1000 * (150.0 / 105.0 - 1)
+    assert p["exit_target"] == pytest.approx(105.0 * 1.30) and p["instrument_id"] == 1
+    gain = 1000 * 0.30
     tp = TaxParams.from_settings(session)
     tax = estimate_sale_tax(gain, TODAY, TODAY, 0.0, tp.other_income_eur, tp).tax_eur
     assert p["after_tax_eur"] == pytest.approx(gain - tax, abs=0.01)
@@ -159,7 +159,9 @@ def test_detector_thresholds_come_from_settings(session):
     set_setting(session, "quality_dip_drawdown_pct", 25)
     session.commit()
     dip = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
-    assert dip.score == pytest.approx(50 + (30 - 25) * 2.5)
+    # 2 points per point of dip past the 25 % setting; the +10 quality bonus and the -10 for sitting at
+    # its year low cancel out in this fixture.
+    assert dip.score == pytest.approx(50 + (30 - 25) * 2)
 
 
 def test_drift_threshold_from_settings(session):
@@ -230,3 +232,21 @@ def test_missing_fx_keeps_signal_without_after_tax(session, monkeypatch):
     monkeypatch.setattr(engine, "year_summary", no_rate)
     dip = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
     assert dip.payload["after_tax_eur"] is None
+
+
+def test_rescore_updates_open_ideas_in_place_and_retires_the_rest(session):
+    dip_setup(session)
+    ev = next(e for e in evaluate_all(session, TODAY) if e.detector == "quality_dip")
+    session.commit()
+    # As an older release scored it, plus an idea the rules no longer support.
+    ev.score, ev.payload = 100.0, {**ev.payload, "exit_target": 150.0}
+    gone = SignalEvent(detector="trend_breakout", instrument_id=1, date=TODAY, score=99, status="new", payload={})
+    done = SignalEvent(detector="valuation_low", instrument_id=1, date=TODAY, score=99, status="acted", payload={})
+    session.add_all([gone, done])
+    session.commit()
+    rescored, dismissed = rescore_open_ideas(session, TODAY)
+    assert dismissed == 1 and rescored >= 1  # the fixture also raises other ideas, rescored alike
+    assert ev.id is not None and ev.status == "new"
+    assert ev.score == pytest.approx(70) and ev.payload["exit_target"] == pytest.approx(105 * 1.30)
+    assert gone.status == "dismissed" and "updated rules" in gone.payload["retired"]
+    assert done.score == 99 and done.status == "acted"  # what you acted on is history, left alone

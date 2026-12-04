@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from app.models import Instrument
@@ -47,8 +48,10 @@ def check_metrics(r):
 def test_quality_dip_positive():
     r = REGISTRY["quality_dip"].evaluate(ctx(frame(dipped()), fundamentals=GOOD))
     assert r is not None and r.price_only is False
-    assert abs(r.score - (50 + (30 - 20) * 2.5)) < 1e-6
-    assert r.exit_target == 150.0 and abs(r.stop - 105 * 0.85) < 1e-6
+    # 50, +2 per point of dip past 20 %, +10 for strong growth and margin, -10 still at its year low.
+    assert abs(r.score - (50 + (30 - 20) * 2 + 10 - 10)) < 1e-6
+    # A partial recovery (+30 %), not all the way back to the 150 high; stop 15 % below.
+    assert r.exit_target == pytest.approx(105 * 1.30) and abs(r.stop - 105 * 0.85) < 1e-6
     assert "Down 30%" in r.reasons[0] and "150.00" in r.reasons[0]
     check_metrics(r)
 
@@ -69,7 +72,41 @@ def test_quality_dip_etf_intact_year_ago():
 def test_quality_dip_price_only_without_fundamentals():
     r = REGISTRY["quality_dip"].evaluate(ctx(frame(dipped()), fundamentals=None))
     assert r is not None and r.price_only is True
-    assert abs(r.score - (50 + 25 - 10)) < 1e-6
+    assert abs(r.score - (50 + 20 - 10 - 10)) < 1e-6  # price-only and still at its year low
+
+
+def test_quality_dip_is_not_a_crash():
+    # A stock that halved is pricing a real problem; an ETF down over 35 % likewise.
+    assert REGISTRY["quality_dip"].evaluate(ctx(frame(dipped(bottom=72.0)), fundamentals=GOOD)) is None  # -52 %
+    assert REGISTRY["quality_dip"].evaluate(ctx(frame(dipped(500, 100, bottom=93.0)), type_="etf")) is None  # -38 %
+
+
+def test_quality_dip_is_most_attractive_at_a_moderate_depth():
+    def score(bottom):
+        # Fell to the bottom, then bounced 5 %, so it isn't at its year low.
+        close = np.concatenate([dipped(bottom=bottom), np.linspace(bottom, bottom * 1.05, 10)])
+        return REGISTRY["quality_dip"].evaluate(ctx(frame(close), fundamentals=GOOD)).score
+    s25, s35, s45 = score(150 * 0.75 / 1.05), score(150 * 0.65 / 1.05), score(150 * 0.55 / 1.05)
+    assert s25 < s35 and s45 < s35
+    assert s35 == pytest.approx(90)  # 50 + 30 depth + 10 quality: the ceiling
+
+
+def test_no_rule_scores_above_90():
+    vol = np.full(400, 1000.0)
+    vol[-1] = 50000.0
+    assert REGISTRY["trend_breakout"].evaluate(ctx(frame(rising(), vol))).score <= 90
+    crash = np.concatenate([np.linspace(100, 200, 390), np.linspace(200, 170, 10)])
+    r = REGISTRY["oversold_quality"].evaluate(ctx(frame(crash)))
+    assert r is None or r.score <= 90
+
+
+def test_valuation_low_marks_down_cheapness_from_a_collapse():
+    close = np.concatenate([np.linspace(100, 200, 400), np.linspace(200, 90, 200)])  # -55 %
+    df = frame(close)
+    pe = pd.Series(np.linspace(10, 30, 600), index=df.index)
+    r = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": 9.0}, pe_history=pe))
+    assert r is not None and r.score == pytest.approx(90 - 15)
+    assert any("fall from its 52-week high" in x for x in r.reasons)
 
 
 # trend_breakout
@@ -78,7 +115,7 @@ def test_trend_breakout_positive():
     vol[-1] = 3000.0
     r = REGISTRY["trend_breakout"].evaluate(ctx(frame(rising(), vol)))
     assert r is not None
-    assert abs(r.score - 85) < 1e-6  # 55 + min(30, 1.5*30)
+    assert abs(r.score - 80) < 1e-6  # 55 + min(25, 1.5*25)
     assert abs(r.exit_target - 200 * 1.15) < 1e-6
     assert r.stop >= 200 * 0.92
     assert "52-week high" in r.reasons[0]
@@ -101,7 +138,7 @@ def test_oversold_quality_positive():
     r = REGISTRY["oversold_quality"].evaluate(ctx(frame(oversold_prices())))
     assert r is not None
     assert r.metrics["rsi"] < 30 and r.metrics["price"] > r.metrics["sma200"]
-    assert abs(r.score - (60 + (30 - r.metrics["rsi"]) * 2)) < 1e-6
+    assert abs(r.score - min(90, 60 + (30 - r.metrics["rsi"]) * 2)) < 1e-6
     assert abs(r.exit_target - r.metrics["sma50"]) < 1e-9
     assert abs(r.stop - r.metrics["sma200"] * 0.97) < 1e-9
     check_metrics(r)
@@ -138,15 +175,15 @@ def test_valuation_low_negative():
 def test_valuation_low_pe_path_exact_score():
     df = frame(cheap_prices())
     pe = pd.Series(np.linspace(10, 30, 600), index=df.index)
-    # 48 of 600 history values are <= pe[47] -> 8th percentile -> gate 92 -> 60 + 2*4 = 68
+    # 48 of 600 history values are <= pe[47] -> 8th percentile -> gate 92 -> 60 + 2*3 = 66
     r = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": float(pe.iloc[47])}, pe_history=pe))
     assert r is not None and r.price_only is False
     assert abs(r.metrics["pe_percentile"] - 8.0) < 1e-9
-    assert abs(r.score - 68.0) < 1e-9
+    assert abs(r.score - 66.0) < 1e-9
     assert "lowest 8%" in r.reasons[0]
-    # 0th percentile -> gate 100 -> 100
+    # 0th percentile -> gate 100 -> 90, the most any single rule gives
     r0 = REGISTRY["valuation_low"].evaluate(ctx(df, fundamentals={"pe_ttm": 9.0}, pe_history=pe))
-    assert r0.score == 100.0
+    assert r0.score == 90.0
 
 
 def test_valuation_low_cheap_pe_at_price_high_not_zero():
@@ -163,7 +200,7 @@ def test_valuation_low_negative_pe_is_price_only():
     assert r is not None and r.price_only is True and "pe_percentile" not in r.metrics
     # SMA200 = (100 flat days at 100 + 100 days averaging 80) / 200 = 90; price 60 -> 33.33% below
     assert abs(r.metrics["pct_below_sma200"] - 100 / 3) < 1e-6
-    assert abs(r.score - min(100.0, 60 + (r.metrics["cheap_trend"] - 90) * 4)) < 1e-9
+    assert abs(r.score - min(90.0, 60 + (r.metrics["cheap_trend"] - 90) * 3)) < 1e-9
     assert "below its 200-day average" in r.reasons[0] and "price-only" in r.reasons[0]
 
 

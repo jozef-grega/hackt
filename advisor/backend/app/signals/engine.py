@@ -205,3 +205,37 @@ def monitor_positions(
             log.exception("position monitor failed for trade %s", lot.trade_id)
     session.commit()
     return new
+
+
+OPEN_STATUSES = ("new", "seen")
+
+
+def rescore_open_ideas(session: Session, today: date) -> tuple[int, int]:
+    """Re-run each open buy idea's detector after the rules changed, keeping the idea itself (its id,
+    date, status and notification history). An idea that no longer qualifies is dismissed, with the
+    reason in its payload. Returns (rescored, dismissed)."""
+    params = detector_params(session)
+    tax_params = TaxParams.from_settings(session)
+    rescored = dismissed = 0
+    events = session.scalars(select(SignalEvent).where(
+        SignalEvent.detector.in_(list(REGISTRY)), SignalEvent.status.in_(OPEN_STATUSES)))
+    for event in events:
+        inst = session.get(Instrument, event.instrument_id) if event.instrument_id else None
+        ctx = _context(session, inst, event.date, params) if inst else None
+        result = REGISTRY[event.detector].evaluate(ctx) if ctx else None
+        payload = dict(event.payload or {})
+        if result is None:
+            event.status = "dismissed"
+            payload["retired"] = "No longer counts as an idea under the updated rules."
+            dismissed += 1
+        else:
+            try:
+                after_tax = _after_tax(session, result, event.date, tax_params)
+            except FxMissing:
+                after_tax = None
+            payload.update(asdict(result), after_tax_eur=after_tax)
+            event.score = result.score
+            rescored += 1
+        event.payload = payload
+    session.commit()
+    return rescored, dismissed

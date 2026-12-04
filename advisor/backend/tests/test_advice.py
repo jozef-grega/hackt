@@ -97,7 +97,8 @@ def test_actions_are_ranked_sell_first_then_ideas_then_deposit_then_hold(s):
     _buy(s, 1, inst=2, qty=3, price=180.0, tag="opportunity", currency="USD")
     _idea(s, 1, "position_target_hit", price=200.0, unrealised_gain_eur=48.0)
     _idea(s, 2, "quality_dip", score=82, metrics={"price": 200.0})
-    _idea(s, 3, "valuation_low", score=65, metrics={"price": 200.0})
+    _idea(s, 3, "valuation_low", score=65, metrics={"price": 200.0})  # same stock: counted once
+    _idea(s, 8, "trend_breakout", inst=1, score=70, metrics={"price": 100.0})
     _idea(s, 4, "valuation_low", score=40, metrics={"price": 200.0})  # below the minimum score
     _idea(s, 5, "quality_dip", score=90, days_ago=20, metrics={"price": 200.0})  # too old to be "now"
     _idea(s, 6, "quality_dip", inst=3, score=95, metrics={"price": 50.0})  # not on XTB
