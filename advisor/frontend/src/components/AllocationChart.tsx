@@ -2,6 +2,7 @@ import { Cell, Pie, PieChart } from "recharts"
 import { formatNumber, formatPct } from "@/lib/format"
 import type { AllocationRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
 
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 const SIZE = 168
@@ -54,10 +55,10 @@ export function AllocationChart({ allocation, className }: AllocationChartProps)
         <caption className="sr-only">Core allocation, actual against target</caption>
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
-            <th scope="col" className="pb-1.5 font-medium">Bucket</th>
+            <th scope="col" className="pb-1.5 font-medium"><Term k="bucket">Bucket</Term></th>
             <th scope="col" className="pb-1.5 pl-3 text-right font-medium">Actual</th>
-            <th scope="col" className="pb-1.5 pl-3 text-right font-medium">Target</th>
-            <th scope="col" className="pb-1.5 pl-3 text-right font-medium">Drift</th>
+            <th scope="col" className="pb-1.5 pl-3 text-right font-medium"><Term k="allocation_target">Target</Term></th>
+            <th scope="col" className="pb-1.5 pl-3 text-right font-medium"><Term k="drift">Drift</Term></th>
           </tr>
         </thead>
         <tbody className="tabular">

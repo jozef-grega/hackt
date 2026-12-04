@@ -54,7 +54,7 @@ describe("Ideas", () => {
     renderIdeas()
     const card = await screen.findByRole("article", { name: /MSFT/ })
     expect(within(card).getByRole("list", { name: "Reasons" })).toHaveTextContent("Revenue is still growing")
-    expect(within(card).getByText("Hypothetical position — after estimated tax if sold at target:")).toBeInTheDocument()
+    expect(within(card).getByRole("button", { name: "Hypothetical position — after estimated tax if sold at target" })).toBeInTheDocument()
     expect(within(card).getByText(/\+228,40\s€/)).toBeInTheDocument()
     expect(within(card).getByText("63 %")).toBeInTheDocument()
     expect(within(card).getByText(/Cloud growth intact/)).toBeInTheDocument()

@@ -7,6 +7,8 @@ import { BUY_DETECTORS, SELL_DETECTORS } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
 import type { Signal, SignalStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term, TermHint } from "@/components/Term"
+import { isTermKey, type TermKey } from "@/lib/glossary"
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {})
@@ -17,23 +19,23 @@ const STATUS_LABEL: Record<SignalStatus, string> = { new: "New", seen: "Seen", d
 const HORIZONS: [string, string][] = [["21", "1 month"], ["63", "3 months"], ["126", "6 months"], ["252", "12 months"]]
 
 type MetricFormat = (v: number) => string
-const METRICS: [string, string, MetricFormat][] = [
-  ["drawdown_pct", "Below its 52-week high", (v) => formatPct(v)],
-  ["pct_below_sma200", "Below its 200-day average", (v) => formatPct(v)],
-  ["rsi", "RSI (14 days)", (v) => formatNumber(v, 0)],
-  ["volume_ratio", "Volume against its average", (v) => `${formatNumber(v, 1)}×`],
-  ["pe_now", "P/E", (v) => formatNumber(v, 1)],
-  ["pe_percentile", "P/E against its own history", (v) => `lowest ${formatPct(Math.max(v, 1), { digits: 0 })}`],
-  ["cheapness", "Cheapness", (v) => `${formatNumber(v, 0)} of 100`],
-  ["revenue_growth_yoy", "Revenue growth, year on year", (v) => formatPct(v, { fraction: true, signed: true })],
-  ["operating_margin", "Operating margin", (v) => formatPct(v, { fraction: true })],
-  ["drift_pp", "Off target", (v) => `${formatNumber(v, 1)} pp`],
-  ["days_to_tax_free", "Days until tax-free", (v) => formatNumber(v, 0)],
-  ["unrealised_gain_eur", "Unrealised gain", (v) => formatEur(v, { signed: true })],
+const METRICS: [string, string, MetricFormat, TermKey?][] = [
+  ["drawdown_pct", "Below its 52-week high", (v) => formatPct(v), "high52"],
+  ["pct_below_sma200", "Below its 200-day average", (v) => formatPct(v), "sma200"],
+  ["rsi", "RSI (14 days)", (v) => formatNumber(v, 0), "rsi"],
+  ["volume_ratio", "Volume against its average", (v) => `${formatNumber(v, 1)}×`, "volume"],
+  ["pe_now", "P/E", (v) => formatNumber(v, 1), "pe"],
+  ["pe_percentile", "P/E against its own history", (v) => `lowest ${formatPct(Math.max(v, 1), { digits: 0 })}`, "pe_history"],
+  ["cheapness", "Cheapness", (v) => `${formatNumber(v, 0)} of 100`, "cheapness"],
+  ["revenue_growth_yoy", "Revenue growth, year on year", (v) => formatPct(v, { fraction: true, signed: true }), "revenue_growth"],
+  ["operating_margin", "Operating margin", (v) => formatPct(v, { fraction: true }), "operating_margin"],
+  ["drift_pp", "Off target", (v) => `${formatNumber(v, 1)} pp`, "drift"],
+  ["days_to_tax_free", "Days until tax-free", (v) => formatNumber(v, 0), "tax_free"],
+  ["unrealised_gain_eur", "Unrealised gain", (v) => formatEur(v, { signed: true }), "unrealised"],
   ["estimated_tax_eur", "Estimated tax if sold now", (v) => formatEur(v)],
   // Risk: every suggestion shows its downside.
-  ["annual_volatility", "Volatility, a year", (v) => formatPct(v, { fraction: true, digits: 0 })],
-  ["max_drawdown", "Deepest fall on record", (v) => formatPct(-v, { digits: 0 })],
+  ["annual_volatility", "Volatility, a year", (v) => formatPct(v, { fraction: true, digits: 0 }), "volatility"],
+  ["max_drawdown", "Deepest fall on record", (v) => formatPct(-v, { digits: 0 }), "max_drawdown"],
 ]
 
 /** Stop, current price and target on one scale, so the downside is as visible as the upside. */
@@ -58,7 +60,7 @@ function LevelStrip({ price, target, stop, currency }: {
       </div>
       <dl className="grid grid-cols-3 gap-2 text-xs">
         <div>
-          <dt className="text-muted-foreground">Stop</dt>
+          <dt className="text-muted-foreground"><Term k="stop">Stop</Term></dt>
           <dd className="tabular">
             {stop === null ? "None" : <><span className="font-medium text-foreground">{formatNumber(stop)}</span><span className="ml-1 whitespace-nowrap text-loss">{change(stop)}</span></>}
           </dd>
@@ -68,7 +70,7 @@ function LevelStrip({ price, target, stop, currency }: {
           <dd className="font-medium tabular">{formatNumber(price)} <span className="font-normal text-muted-foreground">{currency}</span></dd>
         </div>
         <div className="text-right">
-          <dt className="text-muted-foreground">Target</dt>
+          <dt className="text-muted-foreground"><Term k="price_target">Target</Term></dt>
           <dd className="tabular">
             {target === null ? "None" : <><span className="font-medium text-foreground">{formatNumber(target)}</span><span className="ml-1 whitespace-nowrap text-gain">{change(target)}</span></>}
           </dd>
@@ -87,8 +89,9 @@ function Backtest({ backtest }: { backtest: Record<string, unknown> }) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        How often the price was higher afterwards, over {formatNumber(count, 0)} past signals of this kind
+        How often the price was higher afterwards (<Term k="hit_rate">hit rate</Term>), over {formatNumber(count, 0)} past signals of this kind
         {typeof backtest.first_date === "string" && <> since <span className="whitespace-nowrap">{formatDate(backtest.first_date)}</span></>}
+        <TermHint k="backtest" />
         <PriceOnlyTag />
       </p>
       <dl className="grid grid-cols-4 gap-2">
@@ -139,13 +142,18 @@ export function SignalCard({ signal, currency, recorded = false, onStatus, onTra
              className={cn("flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5",
                            signal.status === "new" && "border-brass/30")}>
       <header className="flex items-start gap-3">
-        <ScorePill score={signal.score} className="mt-1" />
+        <span className="mt-1 flex shrink-0 items-center gap-1">
+          <ScorePill score={signal.score} />
+          <TermHint k="score" />
+        </span>
         <div className="min-w-0 flex-1">
           <h3 id={headingId} className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold leading-snug">
             {inst ? (
               <Link to={`/instrument/${inst.id}`} className="hover:underline">{inst.symbol}</Link>
             ) : "Portfolio"}
-            <span className="text-base font-medium">{signal.label}</span>
+            <span className="text-base font-medium">
+              {isTermKey(signal.detector) ? <Term k={signal.detector}>{signal.label}</Term> : signal.label}
+            </span>
           </h3>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">
             {inst && <span className="truncate">{inst.name}</span>}
@@ -169,7 +177,7 @@ export function SignalCard({ signal, currency, recorded = false, onStatus, onTra
       {afterTax !== null && (
         <p className="text-sm">
           {/* The position size is the setting at the time the signal fired, so it isn't restated here. */}
-          <span className="text-muted-foreground">Hypothetical position — after estimated tax if sold at target:</span>{" "}
+          <span className="text-muted-foreground"><Term k="after_tax">Hypothetical position — after estimated tax if sold at target</Term>:</span>{" "}
           <span className={cn("font-semibold tabular", { gain: "text-gain", loss: "text-loss", neutral: "" }[toneOf(afterTax)])}>
             {formatEur(afterTax, { signed: true })}
           </span>
@@ -178,9 +186,9 @@ export function SignalCard({ signal, currency, recorded = false, onStatus, onTra
 
       {shown.length > 0 && (
         <dl aria-label="Key figures" className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
-          {shown.map(([k, label, fmt]) => (
+          {shown.map(([k, label, fmt, term]) => (
             <div key={k} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dt className="text-xs text-muted-foreground">{term ? <Term k={term}>{label}</Term> : label}</dt>
               <dd className="text-sm font-medium tabular">{fmt(num(metrics[k]) as number)}</dd>
             </div>
           ))}

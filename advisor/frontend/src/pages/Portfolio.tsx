@@ -13,12 +13,14 @@ import { formatEur, formatPct } from "@/lib/format"
 import { toneOf } from "@/lib/tone"
 import type { Settings } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term, TermHint } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 
-function Panel({ id, title, aside, children }: { id: string; title: string; aside?: ReactNode; children: ReactNode }) {
+function Panel({ id, title, term, aside, children }: { id: string; title: string; term?: TermKey; aside?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        <h2 id={id} className="text-lg font-semibold">{term ? <Term k={term}>{title}</Term> : title}</h2>
         {aside}
       </div>
       {children}
@@ -56,10 +58,10 @@ function YearSelect({ id, label, value, years, onChange, allowAll }: {
 function TaxRules({ s }: { s: Settings }) {
   return (
     <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
-      Gains on lots held over a year are exempt up to {formatEur(s.tax_long_term_exemption_cap_eur)} a year. Other gains
-      above {formatEur(s.tax_short_term_exemption_eur)} a year are taxed at {formatPct(s.tax_rate_low * 100, { digits: 0 })},
-      and {formatPct(s.tax_rate_high * 100, { digits: 0 })} above {formatEur(s.tax_threshold_eur)} of income
-      {s.tax_health_levy_enabled && <>, plus a {formatPct(s.tax_health_levy_rate * 100, { digits: 0 })} health insurance levy</>}.
+      Gains on lots held over a year are exempt up to <Term k="long_term_cap">{formatEur(s.tax_long_term_exemption_cap_eur)} a year</Term>. Other gains
+      above <Term k="short_term_exemption">{formatEur(s.tax_short_term_exemption_eur)} a year</Term> are taxed at {formatPct(s.tax_rate_low * 100, { digits: 0 })},
+      and {formatPct(s.tax_rate_high * 100, { digits: 0 })} above <Term k="tax_threshold">{formatEur(s.tax_threshold_eur)} of income</Term>
+      {s.tax_health_levy_enabled && <>, plus a {formatPct(s.tax_health_levy_rate * 100, { digits: 0 })} <Term k="health_levy">health insurance levy</Term></>}.
       Change these in Settings.
     </p>
   )
@@ -105,9 +107,9 @@ export default function Portfolio() {
             <>
               <StatCard primary label="Value" value={formatEur(value)} className="col-span-2 lg:col-span-1"
                         hint={unpriced ? "Some holdings have no price yet" : `Cost ${formatEur(cost)}`} />
-              <StatCard label="Unrealised" value={formatEur(unrealised, { signed: true })} tone={toneOf(unrealised)}
+              <StatCard label="Unrealised" term="unrealised" value={formatEur(unrealised, { signed: true })} tone={toneOf(unrealised)}
                         delta={cost > 0 ? formatPct((unrealised / cost) * 100, { signed: true }) : undefined} />
-              <StatCard label={`Realised in ${thisYear}`} value={formatEur(realised, { signed: true })} tone={toneOf(realised)}
+              <StatCard label={`Realised in ${thisYear}`} term="realised" value={formatEur(realised, { signed: true })} tone={toneOf(realised)}
                         hint="From sells" />
               <StatCard label={`Estimated tax, ${thisYear}`} value={formatEur(yearTax.data?.estimated_tax_eur)}
                         hint="Estimate" className="col-span-2 lg:col-span-1" />
@@ -119,7 +121,7 @@ export default function Portfolio() {
       )}
 
       <Panel id="holdings" title="Holdings"
-             aside={<span className="text-xs text-muted-foreground">Each lot is tax-free after one year</span>}>
+             aside={<span className="text-xs text-muted-foreground">Each <Term k="lot">lot</Term> is <Term k="tax_free">tax-free</Term> after one year</span>}>
         {portfolio.isPending ? (
           <Pulse className="h-32" />
         ) : portfolio.isError ? (
@@ -146,13 +148,13 @@ export default function Portfolio() {
           ) : (
             <dl className="divide-y text-sm">
               <div className="flex items-baseline justify-between gap-4 pb-2">
-                <dt className="text-muted-foreground">Gains on lots held up to a year</dt>
+                <dt className="text-muted-foreground">Gains on <Term k="lot">lots</Term> held up to a year</dt>
                 <dd className={cn("tabular", { gain: "text-gain", loss: "text-loss", neutral: "" }[toneOf(tax.data.short_term_gains_eur)])}>
                   {formatEur(tax.data.short_term_gains_eur, { signed: true })}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-4 py-2">
-                <dt className="text-muted-foreground">Gains on lots held over a year</dt>
+                <dt className="text-muted-foreground">Gains on <Term k="lot">lots</Term> held over a year <TermHint k="tax_free" /></dt>
                 <dd className={cn("tabular", { gain: "text-gain", loss: "text-loss", neutral: "" }[toneOf(tax.data.long_term_gains_eur)])}>
                   {formatEur(tax.data.long_term_gains_eur, { signed: true })}
                 </dd>

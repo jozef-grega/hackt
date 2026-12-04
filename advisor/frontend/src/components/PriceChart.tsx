@@ -9,6 +9,7 @@ import { formatDate, formatNumber, formatPct } from "@/lib/format"
 import { toneOf } from "@/lib/tone"
 import type { PricePoint, PriceRange } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
 
 const RANGES: PriceRange[] = ["1M", "6M", "1Y", "5Y", "MAX"]
 
@@ -101,19 +102,19 @@ function Legend({ last }: { last: PricePoint }) {
   return (
     <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <div className="flex items-center gap-1.5">
-        <Swatch className="bg-chart-2" /><dt>50-day average</dt>
+        <Swatch className="bg-chart-2" /><dt><Term k="sma50">50-day average</Term></dt>
         <dd className="text-foreground tabular">{formatNumber(last.sma50)}</dd>
       </div>
       <div className="flex items-center gap-1.5">
-        <Swatch className="h-[3px] bg-brass" /><dt>200-day average</dt>
+        <Swatch className="h-[3px] bg-brass" /><dt><Term k="sma200">200-day average</Term></dt>
         <dd className="text-foreground tabular">{formatNumber(last.sma200)}</dd>
       </div>
       <div className="flex items-center gap-1.5">
-        <Swatch className="bg-chart-4" /><dt>RSI (14)</dt>
+        <Swatch className="bg-chart-4" /><dt><Term k="rsi">RSI (14)</Term></dt>
         <dd className="text-foreground tabular">{formatNumber(last.rsi14, 0)}</dd>
       </div>
       <div className="flex items-center gap-1.5">
-        <span aria-hidden className="inline-block h-2 w-1 rounded-[1px] bg-muted-foreground/40" /><dt>Volume</dt>
+        <span aria-hidden className="inline-block h-2 w-1 rounded-[1px] bg-muted-foreground/40" /><dt><Term k="volume">Volume</Term></dt>
       </div>
     </dl>
   )

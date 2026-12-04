@@ -15,6 +15,8 @@ import { hasFailed } from "@/lib/freshness"
 import { toneOf } from "@/lib/tone"
 import type { Dashboard as DashboardData, PortfolioSummary, Signal, SourceStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 
 const TOP_IDEAS = 5
 
@@ -22,13 +24,13 @@ const TOP_IDEAS = 5
 const AllocationChart = lazy(() =>
   import("@/components/AllocationChart").then((m) => ({ default: m.AllocationChart })))
 
-function Panel({ id, title, aside, children, className }: {
-  id: string; title: string; aside?: ReactNode; children: ReactNode; className?: string
+function Panel({ id, title, term, aside, children, className }: {
+  id: string; title: string; term?: TermKey; aside?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
     <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        <h2 id={id} className="text-lg font-semibold">{term ? <Term k={term}>{title}</Term> : title}</h2>
         {aside}
       </div>
       {children}
@@ -110,9 +112,10 @@ function PortfolioStats({ portfolio: p }: { portfolio: PortfolioSummary }) {
     )}
     <div className="grid gap-3 sm:grid-cols-3">
       <StatCard primary label="Portfolio value" value={formatEur(p.value_eur)} hint="Core and opportunity" />
-      <StatCard label="Invested" value={formatEur(p.cost_eur)} hint="Cost of open positions" />
+      <StatCard label="Invested" term="invested" value={formatEur(p.cost_eur)} hint="Cost of open positions" />
       <StatCard
         label="Unrealised"
+        term="unrealised"
         value={formatEur(p.unrealised_eur, { signed: true })}
         delta={returnPct === null ? undefined : formatPct(returnPct, { signed: true })}
         tone={toneOf(p.unrealised_eur)}
@@ -152,12 +155,12 @@ function DashboardPanels({ data }: { data: DashboardData }) {
   return (
     <>
       <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
-        <Panel id="allocation" title="Allocation">
+        <Panel id="allocation" title="Allocation" term="allocation">
           <Suspense fallback={<div className="h-42" aria-hidden />}>
             <AllocationChart allocation={p.allocation} />
           </Suspense>
         </Panel>
-        <Panel id="opportunity" title="Opportunity share">
+        <Panel id="opportunity" title="Opportunity share" term="opportunity_share">
           <OpportunityShare pct={p.opportunity_pct} capPct={p.opportunity_cap_pct} exceeded={p.cap_exceeded} />
         </Panel>
       </div>

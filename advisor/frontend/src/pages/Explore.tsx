@@ -11,6 +11,8 @@ import { themeLabel, typeLabel } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
 import type { InstrumentFilters, InstrumentRow } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { TermHint } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 
 const CONTROL = "h-9 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
 
@@ -60,12 +62,12 @@ function useDebounced<T>(value: T, ms = 250): T {
   return out
 }
 
-function Select({ label, value, onChange, children }: {
-  label: string; value: string; onChange: (v: string) => void; children: ReactNode
+function Select({ label, term, value, onChange, children }: {
+  label: string; term?: TermKey; value: string; onChange: (v: string) => void; children: ReactNode
 }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-      {label}
+      <span className="flex items-center gap-1">{label}{term && <TermHint k={term} />}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "text-foreground")}>
         {children}
       </select>
@@ -112,7 +114,7 @@ function FilterBar({ all }: { all: InstrumentRow[] }) {
           />
         </span>
       </label>
-      <Select label="Type" value={v("type")} onChange={(x) => set("type", x)}>
+      <Select label="Type" term="etf" value={v("type")} onChange={(x) => set("type", x)}>
         <option value="">All</option>
         <option value="etf">ETFs</option>
         <option value="stock">Stocks</option>
@@ -121,12 +123,12 @@ function FilterBar({ all }: { all: InstrumentRow[] }) {
         <option value="">All</option>
         {themes.map((t) => <option key={t} value={t}>{themeLabel(t)}</option>)}
       </Select>
-      <Select label="UCITS" value={v("ucits")} onChange={(x) => set("ucits", x)}>
+      <Select label="UCITS" term="ucits" value={v("ucits")} onChange={(x) => set("ucits", x)}>
         <option value="">Any</option>
         <option value="true">UCITS only</option>
         <option value="false">Not UCITS</option>
       </Select>
-      <Select label="Income" value={v("accumulating")} onChange={(x) => set("accumulating", x)}>
+      <Select label="Income" term="accumulating" value={v("accumulating")} onChange={(x) => set("accumulating", x)}>
         <option value="">Any</option>
         <option value="true">Accumulating</option>
         <option value="false">Distributing</option>
@@ -136,7 +138,7 @@ function FilterBar({ all }: { all: InstrumentRow[] }) {
         {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
       </Select>
       <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-        Min signal score
+        <span className="flex items-center gap-1">Min signal score<TermHint k="score" /></span>
         <input
           type="number"
           inputMode="numeric"
@@ -173,8 +175,8 @@ function ReturnCell({ value }: { value: number | null }) {
   )
 }
 
-function SortHeader({ label, k, sort, onSort, className }: {
-  label: string; k: SortKey; sort: { key: SortKey; dir: Dir }; onSort: (k: SortKey) => void; className?: string
+function SortHeader({ label, k, term, sort, onSort, className }: {
+  label: string; k: SortKey; term?: TermKey; sort: { key: SortKey; dir: Dir }; onSort: (k: SortKey) => void; className?: string
 }) {
   const active = sort.key === k
   const Icon = sort.dir === "asc" ? ArrowUp : ArrowDown
@@ -186,6 +188,7 @@ function SortHeader({ label, k, sort, onSort, className }: {
         {label}
         {active ? <Icon aria-hidden className="size-3" /> : <span aria-hidden className="size-3" />}
       </button>
+      {term && <TermHint k={term} className="ml-0.5" />}
     </th>
   )
 }
@@ -206,9 +209,9 @@ function InstrumentTable({ rows }: { rows: InstrumentRow[] }) {
             <SortHeader label="Instrument" k="symbol" sort={sort} onSort={onSort} className="pl-4" />
             <SortHeader label="Theme" k="theme" sort={sort} onSort={onSort} className="hidden md:table-cell" />
             <th scope="col" className="hidden px-3 py-2 text-right font-medium lg:table-cell">Price</th>
-            <SortHeader label="1 year" k="return_1y" sort={sort} onSort={onSort} className="text-right" />
-            <SortHeader label="Cheapness" k="cheapness" sort={sort} onSort={onSort} className="hidden text-right md:table-cell" />
-            <SortHeader label="Signal" k="top_signal_score" sort={sort} onSort={onSort} className="text-right" />
+            <SortHeader label="1 year" k="return_1y" term="return_1y" sort={sort} onSort={onSort} className="text-right" />
+            <SortHeader label="Cheapness" k="cheapness" term="cheapness" sort={sort} onSort={onSort} className="hidden text-right md:table-cell" />
+            <SortHeader label="Signal" k="top_signal_score" term="score" sort={sort} onSort={onSort} className="text-right" />
             <th scope="col" className="hidden px-3 py-2 pr-4 font-medium sm:table-cell">On XTB</th>
           </tr>
         </thead>

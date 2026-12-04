@@ -7,6 +7,7 @@ import { parseAmount } from "@/lib/amount"
 import { formatDate, formatEur } from "@/lib/format"
 import type { PlanLine } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
 
 /** Plain-text order line, as pasted into notes or the XTB search box. */
 function orderText(line: Pick<PlanLine, "amount_eur" | "symbol">): string {
@@ -132,10 +133,10 @@ export function DepositPlanner({ className }: { className?: string }) {
       {!result && (
         <div className="flex flex-col gap-1.5 border-l-2 border-border pl-3 text-sm text-muted-foreground">
           <p>
-            Your first deposit, with nothing invested yet, is split by your target allocation. After that, each
-            deposit goes mostly to the buckets that have fallen furthest below target.
+            Your first deposit, with nothing invested yet, is split by your target <Term k="allocation">allocation</Term>. After that, each
+            deposit goes mostly to the <Term k="bucket">buckets</Term> that have fallen furthest below target.
           </p>
-          <p>Amounts under your minimum order size are folded into a larger order, so every line is worth placing.</p>
+          <p>Amounts under your <Term k="min_order">minimum order size</Term> are folded into a larger order, so every line is worth placing.</p>
         </div>
       )}
 

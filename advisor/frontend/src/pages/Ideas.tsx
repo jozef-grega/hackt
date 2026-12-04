@@ -10,6 +10,7 @@ import { useDashboard, useInstruments, useSignals, useUpdateSignal } from "@/hoo
 import { SELL_DETECTORS } from "@/lib/labels"
 import type { Signal, SignalStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
 
 type View = "open" | "acted" | "dismissed"
 
@@ -94,7 +95,7 @@ export default function Ideas() {
     <>
       <PageHeader
         title="Ideas"
-        description="Signals worth a look, ranked by score. Each shows its reasons, its downside, and how this kind of signal has done before."
+        description={<><Term k="signal">Signals</Term> worth a look, ranked by <Term k="score">score</Term>. Each shows its reasons, its downside, and how this kind of signal has done before (<Term k="backtest">backtest</Term>).</>}
         actions={dashboard.data
           ? <FreshnessBadge dataAsOf={dashboard.data.data_as_of} sources={dashboard.data.sources} />
           : dashboard.isError && (

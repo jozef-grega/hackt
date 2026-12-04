@@ -4,6 +4,8 @@ import { parseAmount } from "@/lib/amount"
 import { FIELD_ERROR, HINT, INPUT, LABEL } from "@/lib/controls"
 import type { Settings } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { TermHint } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 import { type SettingKey, useSettingsForm } from "./formContext"
 
 type NumberKey = { [K in SettingKey]: Settings[K] extends number ? K : never }[SettingKey]
@@ -44,8 +46,8 @@ const typed = (n: number) => String(n).replace(".", ",")
  * A number setting typed in Slovak or English style. `rate` settings are stored as fractions
  * (0.19) and edited as percentages (19).
  */
-export function NumberSetting({ k, label, unit, hint, rate = false }: {
-  k: NumberKey; label: string; unit?: string; hint?: ReactNode; rate?: boolean
+export function NumberSetting({ k, label, term, unit, hint, rate = false }: {
+  k: NumberKey; label: string; term?: TermKey; unit?: string; hint?: ReactNode; rate?: boolean
 }) {
   const form = useSettingsForm()
   const id = useId()
@@ -75,7 +77,10 @@ export function NumberSetting({ k, label, unit, hint, rate = false }: {
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className={LABEL}>{label}</label>
+      <span className="flex items-center gap-1">
+        <label htmlFor={id} className={LABEL}>{label}</label>
+        {term && <TermHint k={term} />}
+      </span>
       <div className="flex items-center gap-2">
         <input
           id={id}
@@ -94,7 +99,7 @@ export function NumberSetting({ k, label, unit, hint, rate = false }: {
   )
 }
 
-export function ToggleSetting({ k, label, hint, disabled }: { k: BoolKey; label: string; hint?: ReactNode; disabled?: boolean }) {
+export function ToggleSetting({ k, label, term, hint, disabled }: { k: BoolKey; label: string; term?: TermKey; hint?: ReactNode; disabled?: boolean }) {
   const form = useSettingsForm()
   const id = useId()
   const error = form.error(k)
@@ -104,6 +109,7 @@ export function ToggleSetting({ k, label, hint, disabled }: { k: BoolKey; label:
               aria-labelledby={`${id}-label`} aria-describedby={error || hint ? `${id}-msg` : undefined} className="mt-0.5" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <span id={`${id}-label`} className="text-sm">{label}</span>
+        {term && <TermHint k={term} />}
         <Message id={`${id}-msg`} error={error} hint={hint} />
       </div>
     </div>

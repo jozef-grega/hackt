@@ -2,6 +2,8 @@ import { formatDate, formatPct } from "@/lib/format"
 import { toneOf } from "@/lib/tone"
 import type { Backtest } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
+import { isTermKey } from "@/lib/glossary"
 
 /** Backtest horizons are trading days; shown as calendar months. */
 const HORIZONS = [
@@ -48,10 +50,10 @@ export function BacktestTable({ backtests, highlight = [] }: BacktestTableProps)
         <caption className="sr-only">Backtest results per detector: hit rate and average return after each horizon</caption>
         <thead>
           <tr className="border-y text-xs text-muted-foreground">
-            <th scope="col" className="px-4 py-2 text-left font-medium sm:pl-5">Detector</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">Signals</th>
+            <th scope="col" className="px-4 py-2 text-left font-medium sm:pl-5"><Term k="detector">Detector</Term></th>
+            <th scope="col" className="px-3 py-2 text-right font-medium"><Term k="signal">Signals</Term></th>
             {HORIZONS.map((h) => (
-              <th key={h.key} scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap last:pr-4 sm:last:pr-5">{h.label}</th>
+              <th key={h.key} scope="col" className="px-3 py-2 text-right font-medium whitespace-nowrap last:pr-4 sm:last:pr-5"><Term k="hit_rate">{h.label}</Term></th>
             ))}
           </tr>
         </thead>
@@ -59,7 +61,7 @@ export function BacktestTable({ backtests, highlight = [] }: BacktestTableProps)
           {rows.map((b) => (
             <tr key={b.detector} data-detector={b.detector}>
               <th scope="row" className="px-4 py-2.5 text-left font-medium sm:pl-5">
-                <span className="block">{b.label}</span>
+                <span className="block">{isTermKey(b.detector) ? <Term k={b.detector}>{b.label}</Term> : b.label}</span>
                 <span className="block text-xs font-normal text-muted-foreground">
                   {highlight.includes(b.detector) ? "Has fired here" : b.first_date
                     ? `${formatDate(b.first_date)} – ${formatDate(b.last_date)}` : "No signals yet"}

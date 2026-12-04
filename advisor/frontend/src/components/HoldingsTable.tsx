@@ -6,6 +6,7 @@ import { bucketTagLabel } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
 import type { Holding } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term } from "@/components/Term"
 
 const TONE = { gain: "text-gain", loss: "text-loss", neutral: "" } as const
 
@@ -63,10 +64,10 @@ export function HoldingsTable({ holdings, now }: { holdings: Holding[]; now: Dat
           <tr className="border-b">
             <th scope="col" className="py-2 pr-3 pl-4 text-left font-normal sm:pl-5">Instrument</th>
             <th scope="col" className="hidden py-2 pr-3 text-right font-normal md:table-cell">Quantity</th>
-            <th scope="col" className="hidden py-2 pr-3 text-right font-normal md:table-cell">Cost</th>
+            <th scope="col" className="hidden py-2 pr-3 text-right font-normal md:table-cell"><Term k="invested">Cost</Term></th>
             <th scope="col" className="py-2 pr-3 text-right font-normal">Value</th>
-            <th scope="col" className="py-2 pr-4 text-right font-normal sm:pr-3">Unrealised</th>
-            <th scope="col" className="hidden py-2 pr-5 pl-4 text-left font-normal sm:table-cell">Next tax-free</th>
+            <th scope="col" className="py-2 pr-4 text-right font-normal sm:pr-3"><Term k="unrealised">Unrealised</Term></th>
+            <th scope="col" className="hidden py-2 pr-5 pl-4 text-left font-normal sm:table-cell"><Term k="tax_free">Next tax-free</Term></th>
           </tr>
         </thead>
         <tbody>

@@ -8,6 +8,8 @@ import { FIELD_ERROR, HINT, INPUT, LABEL } from "@/lib/controls"
 import { isoDay } from "@/lib/format"
 import type { BucketTag, InstrumentRow, Trade, TradeIn } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { TermHint } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 
 export type TradeDraft = Partial<Pick<TradeIn,
   "instrument_id" | "side" | "bucket_tag" | "signal_event_id" | "target_price" | "stop_price" | "note">>
@@ -39,13 +41,16 @@ function feesCurrencyLabel(currency: string): string {
 
 type Errors = Partial<Record<"instrument" | "date" | "qty" | "price" | "fees" | "target" | "stop", string>>
 
-function NumberField({ id, label, value, onChange, error, hint, placeholder }: {
-  id: string; label: string; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string
+function NumberField({ id, label, term, value, onChange, error, hint, placeholder }: {
+  id: string; label: string; term?: TermKey; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string
 }) {
   const describedBy = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ") || undefined
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className={LABEL}>{label}</label>
+      <span className="flex items-center gap-1">
+        <label htmlFor={id} className={LABEL}>{label}</label>
+        {term && <TermHint k={term} />}
+      </span>
       <input
         id={id}
         inputMode="decimal"
@@ -151,16 +156,16 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
 
         <NumberField id={`${id}-qty`} label="Quantity" value={qty} onChange={setQty} error={errors.qty} />
         <NumberField id={`${id}-price`} label={`Price per unit${cur}`} value={price} onChange={setPrice} error={errors.price} />
-        <NumberField id={`${id}-fees`} label={`Fees${feesCur}`} value={fees} onChange={setFees} error={errors.fees} placeholder="0" />
+        <NumberField id={`${id}-fees`} label={`Fees${feesCur}`} term="fees" value={fees} onChange={setFees} error={errors.fees} placeholder="0" />
 
-        <Segmented name={`${id}-bucket`} legend="Bucket" value={bucket} onChange={setBucket}
+        <Segmented name={`${id}-bucket`} legend="Bucket" aside={<TermHint k="core_or_opportunity" />} value={bucket} onChange={setBucket}
                    options={[{ value: "core", label: "Core" }, { value: "opportunity", label: "Opportunity" }]} />
 
         {side === "buy" && (
           <>
-            <NumberField id={`${id}-target`} label={`Target price${cur}`} value={target} onChange={setTarget}
+            <NumberField id={`${id}-target`} label={`Target price${cur}`} term="price_target" value={target} onChange={setTarget}
                          error={errors.target} hint="Optional. You get an alert when it's reached." />
-            <NumberField id={`${id}-stop`} label={`Stop price${cur}`} value={stop} onChange={setStop}
+            <NumberField id={`${id}-stop`} label={`Stop price${cur}`} term="stop" value={stop} onChange={setStop}
                          error={errors.stop} hint="Optional. You get an alert if the price falls to it." />
           </>
         )}

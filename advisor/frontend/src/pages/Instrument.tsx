@@ -17,18 +17,20 @@ import { distributionLabel, themeLabel, typeLabel } from "@/lib/labels"
 import { toneOf } from "@/lib/tone"
 import type { InstrumentDetail, PriceRange, Signal } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { Term, TermHint } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 
 // Chart code (lightweight-charts) loads with the instrument page's charts, not with the app shell.
 const PriceChart = lazy(() => import("@/components/PriceChart").then((m) => ({ default: m.PriceChart })))
 const DrawdownChart = lazy(() => import("@/components/DrawdownChart").then((m) => ({ default: m.DrawdownChart })))
 
-function Panel({ id, title, aside, children, className }: {
-  id: string; title: string; aside?: ReactNode; children: ReactNode; className?: string
+function Panel({ id, title, term, aside, children, className }: {
+  id: string; title: string; term?: TermKey; aside?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
     <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4 sm:p-5", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={id} className="text-lg font-semibold">{title}</h2>
+        <h2 id={id} className="text-lg font-semibold">{term ? <Term k={term}>{title}</Term> : title}</h2>
         {aside}
       </div>
       {children}
@@ -114,21 +116,21 @@ function WatchlistToggle({ inst }: { inst: InstrumentDetail }) {
 }
 
 function Facts({ inst }: { inst: InstrumentDetail }) {
-  const facts: [string, string][] = [
-    ["Type", typeLabel(inst.type)],
+  const facts: [string, string, TermKey?][] = [
+    ["Type", typeLabel(inst.type), inst.type === "etf" ? "etf" : undefined],
     ["Theme", themeLabel(inst.theme)],
     ["Exchange", inst.exchange || "—"],
-    ["Currency", inst.currency],
-    ["TER", inst.ter === null ? "—" : formatPct(inst.ter, { digits: 2 })],
-    ["Domicile", inst.domicile ?? "—"],
-    ["Income", distributionLabel(inst.accumulating)],
-    ["UCITS", inst.ucits ? "Yes" : "No"],
+    ["Currency", inst.currency, inst.currency === "GBp" ? "gbp" : undefined],
+    ["TER", inst.ter === null ? "—" : formatPct(inst.ter, { digits: 2 }), "ter"],
+    ["Domicile", inst.domicile ?? "—", "domicile"],
+    ["Income", distributionLabel(inst.accumulating), "accumulating"],
+    ["UCITS", inst.ucits ? "Yes" : "No", "ucits"],
   ]
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-      {facts.map(([k, v]) => (
+      {facts.map(([k, v, term]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{k}</dt>
+          <dt className="text-xs text-muted-foreground">{term ? <Term k={term}>{k}</Term> : k}</dt>
           <dd className="truncate text-sm font-medium">{v}</dd>
         </div>
       ))}
@@ -136,10 +138,10 @@ function Facts({ inst }: { inst: InstrumentDetail }) {
   )
 }
 
-const COMPONENT_LABEL: Record<string, string> = {
-  trend: "Price against its 200-day average",
-  drawdown: "Drop from its 52-week high",
-  pe: "P/E against its own history",
+const COMPONENT_LABEL: Record<string, ReactNode> = {
+  trend: <>Price against its <Term k="sma200">200-day average</Term></>,
+  drawdown: <>Drop from its <Term k="high52">52-week high</Term></>,
+  pe: <Term k="pe_history">P/E against its own history</Term>,
 }
 
 function Cheapness({ inst }: { inst: InstrumentDetail }) {
@@ -147,7 +149,7 @@ function Cheapness({ inst }: { inst: InstrumentDetail }) {
   const peSpan = inst.cheapness.pe_history ?? null
   const keys = Object.keys(COMPONENT_LABEL)
   return (
-    <Panel id="cheapness" title="Cheapness" aside={priceOnly && <PriceOnlyTag />}>
+    <Panel id="cheapness" title="Cheapness" term="cheapness" aside={priceOnly && <PriceOnlyTag />}>
       {score === null ? (
         <p className="text-sm text-muted-foreground">Not enough price history to score yet.</p>
       ) : (
@@ -203,13 +205,13 @@ const num = (v: unknown) => (typeof v === "number" ? v : null)
 
 function Fundamentals({ inst }: { inst: InstrumentDetail }) {
   const f = inst.fundamentals
-  const rows: [string, string, number | null][] = [
-    ["P/E (trailing)", formatNumber(num(f.pe_ttm), 1), null],
-    ["Revenue growth, year on year", formatPct(num(f.revenue_growth_yoy), { fraction: true, signed: true }), num(f.revenue_growth_yoy)],
-    ["Gross margin", formatPct(num(f.gross_margin), { fraction: true }), null],
-    ["Operating margin", formatPct(num(f.operating_margin), { fraction: true }), null],
-    ["Free cash flow", money(f.free_cash_flow, inst.currency), num(f.free_cash_flow)],
-    ["Market cap", money(f.market_cap, inst.currency), null],
+  const rows: [string, string, number | null, TermKey][] = [
+    ["P/E (trailing)", formatNumber(num(f.pe_ttm), 1), null, "pe"],
+    ["Revenue growth, year on year", formatPct(num(f.revenue_growth_yoy), { fraction: true, signed: true }), num(f.revenue_growth_yoy), "revenue_growth"],
+    ["Gross margin", formatPct(num(f.gross_margin), { fraction: true }), null, "gross_margin"],
+    ["Operating margin", formatPct(num(f.operating_margin), { fraction: true }), null, "operating_margin"],
+    ["Free cash flow", money(f.free_cash_flow, inst.currency), num(f.free_cash_flow), "free_cash_flow"],
+    ["Market cap", money(f.market_cap, inst.currency), null, "market_cap"],
   ]
   const empty = Object.values(f).every((v) => v === null || v === undefined)
   return (
@@ -221,9 +223,9 @@ function Fundamentals({ inst }: { inst: InstrumentDetail }) {
         <p className="text-sm text-muted-foreground">No fundamentals stored yet. They load with the daily data refresh.</p>
       ) : (
         <dl className="divide-y text-sm">
-          {rows.map(([k, v, tone]) => (
+          {rows.map(([k, v, tone, term]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
-              <dt className="text-muted-foreground">{k}</dt>
+              <dt className="text-muted-foreground"><Term k={term}>{k}</Term></dt>
               <dd className={cn("tabular", tone !== null && { gain: "text-gain", loss: "text-loss", neutral: "" }[toneOf(tone)])}>{v}</dd>
             </div>
           ))}
@@ -285,11 +287,12 @@ function SignalHistory({ instrumentId, available }: { instrumentId: number; avai
 
       <div className="flex flex-col gap-2 pt-2">
         <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold">
-          How each detector has done <PriceOnlyTag />
+          How each <Term k="detector">detector</Term> has done <TermHint k="backtest" /> <PriceOnlyTag />
         </h3>
         <p className="max-w-prose text-[0.8125rem] text-muted-foreground">
           Every past signal across your universe, tested on stored prices (the price-based part of each detector). The
-          top figure is how often the price was higher after that time; below it is the average change. Past results
+          top figure is how often the price was higher after that time (<Term k="hit_rate">hit rate</Term>); below it
+          is the <Term k="avg_return">average change</Term>. Past results
           don't predict future ones.
         </p>
       </div>
@@ -332,7 +335,7 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
           <XtbToggle inst={inst} />
           {inst.type === "etf" && !inst.ucits && (
             <p className="max-w-sm text-[0.8125rem] text-muted-foreground">
-              Not a UCITS fund, so EU retail clients can't buy it. It is never suggested.
+              Not a <Term k="ucits">UCITS</Term> fund, so EU retail clients can't buy it. It is never suggested.
             </p>
           )}
           <WatchlistToggle inst={inst} />
@@ -346,7 +349,7 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
         </Suspense>
       </section>
 
-      <Panel id="drawdown" title="Drawdown"
+      <Panel id="drawdown" title="Drawdown" term="drawdown"
              aside={<span className="text-xs text-muted-foreground">Below the trailing 52-week high</span>}>
         {prices.data ? (
           <Suspense fallback={<ChartFallback className="h-48" />}>

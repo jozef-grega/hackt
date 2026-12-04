@@ -44,12 +44,12 @@ function IdeasSection() {
     <SettingsSection id="ideas" title="Ideas and positions"
                      description="How ideas are sized and how much of your portfolio short-term positions may take.">
       <FieldGrid>
-        <NumberSetting k="alert_position_eur" label="Hypothetical position size" unit="€"
+        <NumberSetting k="alert_position_eur" term="position_size" label="Hypothetical position size" unit="€"
                        hint="Ideas show the after-tax result of a position this size." />
-        <NumberSetting k="opportunity_cap_pct" label="Opportunity cap" unit="% of portfolio"
+        <NumberSetting k="opportunity_cap_pct" term="opportunity_share" label="Opportunity cap" unit="% of portfolio"
                        hint="A warning, not a block, when opportunity positions grow past it." />
-        <NumberSetting k="min_order_eur" label="Smallest order" unit="€" hint="Deposit plans fold smaller amounts into larger orders." />
-        <NumberSetting k="deposit_cheapness_margin" label="Use an alternative when cheaper by" unit="points"
+        <NumberSetting k="min_order_eur" term="min_order" label="Smallest order" unit="€" hint="Deposit plans fold smaller amounts into larger orders." />
+        <NumberSetting k="deposit_cheapness_margin" term="cheapness" label="Use an alternative when cheaper by" unit="points"
                        hint="On the 0 to 100 cheapness score, against the preferred instrument." />
       </FieldGrid>
     </SettingsSection>
@@ -60,14 +60,14 @@ function DetectorsSection() {
   return (
     <SettingsSection id="detectors" title="Detectors" description="When each detector fires. Higher bars mean fewer, stronger ideas.">
       <FieldGrid>
-        <NumberSetting k="quality_dip_drawdown_pct" label="Quality dip: drop from the 52-week high" unit="%" />
-        <NumberSetting k="rsi_oversold" label="Oversold quality: RSI below" />
-        <NumberSetting k="rsi_period" label="RSI period" unit="days" />
-        <NumberSetting k="valuation_low_percentile" label="Valuation low: cheapest share of its history" unit="%" />
-        <NumberSetting k="breakout_volume_multiple" label="Trend breakout: volume against its average" unit="×" />
-        <NumberSetting k="breakout_volume_avg_days" label="Volume average over" unit="days" />
-        <NumberSetting k="drift_threshold_pp" label="Allocation drift: off target by" unit="pp" />
-        <NumberSetting k="tax_free_approaching_days" label="Tax-free soon: days before" unit="days" />
+        <NumberSetting k="quality_dip_drawdown_pct" term="quality_dip" label="Quality dip: drop from the 52-week high" unit="%" />
+        <NumberSetting k="rsi_oversold" term="oversold_quality" label="Oversold quality: RSI below" />
+        <NumberSetting k="rsi_period" term="rsi" label="RSI period" unit="days" />
+        <NumberSetting k="valuation_low_percentile" term="valuation_low" label="Valuation low: cheapest share of its history" unit="%" />
+        <NumberSetting k="breakout_volume_multiple" term="trend_breakout" label="Trend breakout: volume against its average" unit="×" />
+        <NumberSetting k="breakout_volume_avg_days" term="volume" label="Volume average over" unit="days" />
+        <NumberSetting k="drift_threshold_pp" term="allocation_drift" label="Allocation drift: off target by" unit="pp" />
+        <NumberSetting k="tax_free_approaching_days" term="tax_free_milestone" label="Tax-free soon: days before" unit="days" />
         <NumberSetting k="alert_cooldown_days" label="Repeat the same alert after" unit="days" />
       </FieldGrid>
     </SettingsSection>
@@ -79,15 +79,15 @@ function TaxSection() {
     <SettingsSection id="tax" title="Tax" description="Used for the tax estimates on ideas and in Portfolio. Verify the rates for the current year.">
       <FieldGrid>
         <NumberSetting k="tax_rate_low" rate label="Income tax up to the threshold" />
-        <NumberSetting k="tax_threshold_eur" label="Income threshold" unit="€ a year" hint="Verify for the current year." />
+        <NumberSetting k="tax_threshold_eur" term="tax_threshold" label="Income threshold" unit="€ a year" hint="Verify for the current year." />
         <NumberSetting k="tax_rate_high" rate label="Income tax above the threshold" hint="Verify for the current year." />
         <NumberSetting k="tax_other_income_eur" label="Other taxable income this year" unit="€" hint="Counts toward the threshold." />
-        <NumberSetting k="tax_short_term_exemption_eur" label="Yearly exemption on short-term gains" unit="€" />
-        <NumberSetting k="tax_long_term_exemption_cap_eur" label="Yearly cap on tax-free long-term gains" unit="€"
+        <NumberSetting k="tax_short_term_exemption_eur" term="short_term_exemption" label="Yearly exemption on short-term gains" unit="€" />
+        <NumberSetting k="tax_long_term_exemption_cap_eur" term="long_term_cap" label="Yearly cap on tax-free long-term gains" unit="€"
                        hint="For lots held over one year." />
       </FieldGrid>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-        <ToggleSetting k="tax_health_levy_enabled" label="Health insurance levy" hint="Off unless it applies to you." />
+        <ToggleSetting k="tax_health_levy_enabled" term="health_levy" label="Health insurance levy" hint="Off unless it applies to you." />
         <NumberSetting k="tax_health_levy_rate" rate label="Levy rate" />
       </div>
     </SettingsSection>

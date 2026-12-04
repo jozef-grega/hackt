@@ -182,7 +182,7 @@ export function NotificationSettings({ dirty }: { dirty: boolean }) {
         <DetectorToggles />
 
         <FieldGrid>
-          <NumberSetting k="notify_min_score" label="Minimum score" hint="Out of 100." />
+          <NumberSetting k="notify_min_score" term="score" label="Minimum score" hint="Out of 100." />
           <NumberSetting k="notify_max_per_day" label="Most alerts a day" />
           <div className="flex gap-4">
             <TimeSetting k="notify_quiet_start" label="Quiet from" />

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react"
+import { Term } from "@/components/Term"
+import type { TermKey } from "@/lib/glossary"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -10,6 +12,8 @@ const TONE_TEXT: Record<Tone, string> = {
 
 interface StatCardProps {
   label: string
+  /** Glossary entry the label explains on hover or click. */
+  term?: TermKey
   value: ReactNode
   /** Change or secondary figure, coloured by `tone`. */
   delta?: ReactNode
@@ -21,7 +25,7 @@ interface StatCardProps {
   className?: string
 }
 
-export function StatCard({ label, value, delta, tone = "neutral", hint, primary = false, className }: StatCardProps) {
+export function StatCard({ label, term, value, delta, tone = "neutral", hint, primary = false, className }: StatCardProps) {
   return (
     <section
       aria-label={label}
@@ -31,7 +35,7 @@ export function StatCard({ label, value, delta, tone = "neutral", hint, primary 
         className,
       )}
     >
-      <h3 className="font-sans text-[0.8125rem] font-medium tracking-normal text-muted-foreground">{label}</h3>
+      <h3 className="font-sans text-[0.8125rem] font-medium tracking-normal text-muted-foreground">{term ? <Term k={term}>{label}</Term> : label}</h3>
       <p
         className={cn(
           "font-display font-semibold tabular leading-none tracking-tight text-foreground",
