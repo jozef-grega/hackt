@@ -237,6 +237,8 @@ export interface TradeIn {
   qty: number
   price: number
   fees?: number
+  /** XTB's currency conversion fee, in EUR; only for instruments not quoted in EUR. */
+  fx_fee_eur?: number
   currency: string
   bucket_tag?: BucketTag
   signal_event_id?: number | null
@@ -265,6 +267,7 @@ export interface TradeDetail {
   qty: number
   price: number
   fees: number
+  fx_fee_eur: number
   currency: string
   bucket_tag: string
   signal_event_id: number | null

@@ -264,6 +264,11 @@ export const GLOSSARY = {
     title: "Fees",
     body: "Anything XTB charged for the trade, such as commission or a currency conversion fee. Fees are added to your cost, so they lower your gain and your tax.",
   },
+  fx_fee: {
+    title: "Currency conversion fee",
+    body: "Your XTB account is in euros. When you buy or sell something quoted in another currency, such as a US stock in USD, XTB converts the money and charges a small fee for it, around 0.5% of the amount. Enter it in euros as your XTB history shows it.",
+    inApp: "It's added to what you paid on a buy and taken off what you got on a sell, so your gain and tax estimate are after this cost. Funds quoted in EUR, such as Xetra ETFs, don't have it.",
+  },
   position_size: {
     title: "Hypothetical position size",
     body: "A made-up amount the app uses to show what each idea would earn in euros after tax. It doesn't limit or suggest how much you should buy.",

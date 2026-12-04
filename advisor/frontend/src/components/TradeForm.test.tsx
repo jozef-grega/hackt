@@ -49,6 +49,31 @@ describe("TradeForm", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument()
   })
 
+  it("asks for XTB's conversion fee in EUR only for an instrument not quoted in EUR", async () => {
+    vi.mocked(api.addTrade).mockResolvedValue({
+      id: 10, date: isoDay(), instrument_id: 4, side: "buy", qty: 2, price: 400, fees: 0, currency: "USD", bucket_tag: "core",
+    })
+    const { onSaved } = renderForm({ initial: { instrument_id: 4 } })
+    const dialog = await screen.findByRole("dialog")
+    await within(dialog).findByText(/Prices in USD/)
+    type(/^Quantity/, "2")
+    type(/^Price per unit/, "400")
+    type("Currency conversion fee (EUR)", "abc")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save trade" }))
+    expect(await within(dialog).findByText(/Enter the conversion fee in euros/)).toBeInTheDocument()
+    type("Currency conversion fee (EUR)", "3,70")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save trade" }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(api.addTrade).toHaveBeenCalledWith(expect.objectContaining({ fx_fee_eur: 3.7, fees: 0, currency: "USD" }))
+  })
+
+  it("has no conversion fee for an instrument quoted in EUR", async () => {
+    renderForm({ initial: { instrument_id: 1 } })
+    const dialog = await screen.findByRole("dialog")
+    await within(dialog).findByText(/Prices in EUR/)
+    expect(within(dialog).queryByLabelText("Currency conversion fee (EUR)")).not.toBeInTheDocument()
+  })
+
   it("reads Slovak-style numbers and refuses unreadable ones before calling the server", async () => {
     vi.mocked(api.addTrade).mockResolvedValue({
       id: 9, date: isoDay(), instrument_id: 1, side: "buy", qty: 1.5, price: 1000.5, fees: 1, currency: "EUR", bucket_tag: "core",

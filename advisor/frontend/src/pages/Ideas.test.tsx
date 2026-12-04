@@ -88,7 +88,7 @@ describe("Ideas", () => {
 
     await waitFor(() => expect(api.updateSignal).toHaveBeenCalledWith(11, "acted"))
     expect(api.addTrade).toHaveBeenCalledWith({
-      date: isoDay(), instrument_id: 4, side: "buy", qty: 2, price: 405.6, fees: 0, currency: "USD",
+      date: isoDay(), instrument_id: 4, side: "buy", qty: 2, price: 405.6, fees: 0, fx_fee_eur: 0, currency: "USD",
       bucket_tag: "opportunity", signal_event_id: 11, target_price: 520, stop_price: 344.76, note: null,
     })
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())

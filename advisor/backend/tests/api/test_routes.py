@@ -471,8 +471,16 @@ def test_list_trades_newest_first(client, factory):
     rows = client.get("/api/trades").json()
     assert [r["side"] for r in rows] == ["sell", "buy"]
     assert rows[1]["instrument"]["symbol"] == "VWCE.DE" and rows[1]["note"] == "first"
-    assert {"id", "date", "qty", "price", "fees", "currency", "bucket_tag", "signal_event_id",
+    assert {"id", "date", "qty", "price", "fees", "fx_fee_eur", "currency", "bucket_tag", "signal_event_id",
             "target_price", "stop_price"} <= rows[0].keys()
+
+
+def test_trade_keeps_its_conversion_fee(client, factory):
+    iid = _vwce(factory)
+    assert _buy(client, iid, qty=1, price=100.0, fx_fee_eur=0.5).status_code == 201
+    assert client.get("/api/trades").json()[0]["fx_fee_eur"] == 0.5
+    assert client.get("/api/portfolio").json()[0]["cost_eur"] == pytest.approx(100.5)
+    assert _buy(client, iid, qty=1, price=100.0, fx_fee_eur=-1).status_code == 422
 
 
 def test_list_trades_filters(client, factory):

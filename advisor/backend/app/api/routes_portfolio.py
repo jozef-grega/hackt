@@ -65,7 +65,7 @@ def list_trades(instrument_id: int | None = None, year: int | None = None,
         inst = session.get(Instrument, t.instrument_id)
         out.append(TradeDetail(
             id=t.id, date=t.date, instrument=InstrumentRef(id=inst.id, symbol=inst.symbol, name=inst.name),
-            side=t.side, qty=t.qty, price=t.price, fees=t.fees, currency=t.currency,
+            side=t.side, qty=t.qty, price=t.price, fees=t.fees, fx_fee_eur=t.fx_fee_eur or 0.0, currency=t.currency,
             bucket_tag=t.bucket_tag, signal_event_id=t.signal_event_id, target_price=t.target_price,
             stop_price=t.stop_price, note=t.note))
     return out

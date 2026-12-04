@@ -3,7 +3,7 @@ import { averageBuyPrice, inRange, tradeMarkers } from "@/lib/position"
 import type { Holding, HistoryPoint, PricePoint, TradeDetail } from "@/lib/types"
 
 const trade = (id: number, price: number): TradeDetail => ({
-  id, date: "2026-01-02", instrument: { id: 1, symbol: "X", name: "X" }, side: "buy", qty: 1, price, fees: 1,
+  id, date: "2026-01-02", instrument: { id: 1, symbol: "X", name: "X" }, side: "buy", qty: 1, price, fees: 1, fx_fee_eur: 0,
   currency: "EUR", bucket_tag: "core", signal_event_id: null, target_price: null, stop_price: null, note: null,
 })
 

@@ -210,6 +210,7 @@ class TradeOut(BaseModel):
     qty: float
     price: float
     fees: float
+    fx_fee_eur: float = 0.0
     currency: str
     bucket_tag: str
 
@@ -222,6 +223,7 @@ class TradeDetail(BaseModel):
     qty: float
     price: float
     fees: float
+    fx_fee_eur: float = 0.0
     currency: str
     bucket_tag: str
     signal_event_id: int | None

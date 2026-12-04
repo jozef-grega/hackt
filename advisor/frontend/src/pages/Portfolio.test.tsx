@@ -21,7 +21,7 @@ const holding: Holding = {
 }
 
 const buy: TradeDetail = {
-  id: 2, date: "2025-12-15", instrument: holding.instrument, side: "buy", qty: 10, price: 105, fees: 0, currency: "EUR",
+  id: 2, date: "2025-12-15", instrument: holding.instrument, side: "buy", qty: 10, price: 105, fees: 0, fx_fee_eur: 0, currency: "EUR",
   bucket_tag: "core", signal_event_id: null, target_price: null, stop_price: null, note: null,
 }
 

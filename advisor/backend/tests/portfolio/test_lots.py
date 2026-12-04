@@ -147,3 +147,16 @@ def test_mixed_bucket_tag(session):
     session.commit()
     [h] = holdings(session, date(2025, 3, 1))
     assert h.bucket_tag == "mixed"
+
+
+def test_conversion_fee_in_eur_adds_to_cost_and_comes_off_proceeds():
+    def usd(amount, currency, on):
+        return amount / 1.25  # 1 EUR = 1.25 USD
+
+    buy = Trade(id=1, date=date(2025, 1, 1), instrument_id=1, side="buy", qty=10, price=100, fees=0,
+                fx_fee_eur=4.0, currency="USD", bucket_tag="core")
+    sell = Trade(id=2, date=date(2025, 2, 1), instrument_id=1, side="sell", qty=5, price=125, fees=0,
+                 fx_fee_eur=2.5, currency="USD", bucket_tag="core")
+    lots, gains = build_lots([buy, sell], usd)
+    assert lots[0].cost_per_unit_eur == pytest.approx((1000 / 1.25 + 4) / 10)  # 80.40 €
+    assert gains[0].gain_eur == pytest.approx(5 * 125 / 1.25 - 2.5 - 5 * 80.4)

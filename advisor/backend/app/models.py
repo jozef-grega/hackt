@@ -97,6 +97,8 @@ class Trade(Base):
     qty: Mapped[float] = mapped_column(Float)
     price: Mapped[float] = mapped_column(Float)
     fees: Mapped[float] = mapped_column(Float, default=0)
+    # XTB's charge for converting the account's euros into the trade currency, already in EUR.
+    fx_fee_eur: Mapped[float] = mapped_column(Float, default=0, server_default="0")
     currency: Mapped[str] = mapped_column(String)
     bucket_tag: Mapped[str] = mapped_column(String, default="core")  # core|opportunity
     signal_event_id: Mapped[int | None] = mapped_column(ForeignKey("signal_events.id"), default=None)

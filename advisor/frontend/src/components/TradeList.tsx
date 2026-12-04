@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
 import { useDeleteTrade } from "@/hooks/queries"
 import { FIELD_ERROR } from "@/lib/controls"
-import { formatDate, formatNumber, formatQty } from "@/lib/format"
+import { formatDate, formatEur, formatNumber, formatQty } from "@/lib/format"
 import { bucketTagLabel } from "@/lib/labels"
 import type { TradeDetail } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -41,6 +41,7 @@ export function TradeList({ trades }: { trades: TradeDetail[] }) {
                 <span className="font-medium">{t.instrument.symbol}</span>{" "}
                 <span className="tabular">{formatQty(t.qty)} at {formatNumber(t.price)} {t.currency}</span>
                 {t.fees > 0 && <span className="text-muted-foreground tabular">, fees {formatNumber(t.fees)}</span>}
+                {t.fx_fee_eur > 0 && <span className="text-muted-foreground tabular">, conversion fee {formatEur(t.fx_fee_eur)}</span>}
               </p>
               <p className="text-xs text-muted-foreground">
                 <span className="tabular">{formatDate(t.date)}</span>, {bucketTagLabel(t.bucket_tag)}

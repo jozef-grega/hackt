@@ -25,6 +25,7 @@ class TradeIn(BaseModel):
     qty: float = Field(gt=0)
     price: float = Field(ge=0)
     fees: float = Field(default=0.0, ge=0)
+    fx_fee_eur: float = Field(default=0.0, ge=0)
     currency: str
     bucket_tag: Literal["core", "opportunity"] = "core"
     signal_event_id: int | None = None
@@ -91,8 +92,10 @@ def build_lots(
         price = t.price / 100.0 if t.instrument_id in minor_ids else t.price
         # Fees are always in MAJOR units of the trade currency (pounds for a GBp/GBX listing), so they are
         # not divided by 100 like the price; to_eur converts GBp/GBX amounts at the GBP rate.
+        # The conversion fee is charged in EUR already, so it is added after converting.
+        fx_fee = t.fx_fee_eur or 0.0
         if t.side == "buy":
-            cost = fx(t.qty * price + t.fees, t.currency, t.date)
+            cost = fx(t.qty * price + t.fees, t.currency, t.date) + fx_fee
             open_lots[t.instrument_id].append(
                 Lot(t.instrument_id, t.date, t.qty, cost / t.qty, t.bucket_tag, t.id)
             )
@@ -104,7 +107,7 @@ def build_lots(
                 raise OversellError(f"sell of {t.qty} exceeds open quantity (instrument {t.instrument_id})")
             lot = lots[0]
             take = min(lot.qty_open, remaining)
-            proceeds = fx(take * price - t.fees * take / t.qty, t.currency, t.date)
+            proceeds = fx(take * price - t.fees * take / t.qty, t.currency, t.date) - fx_fee * take / t.qty
             gains.append(RealisedGain(
                 t.id, lot.buy_date, t.date, take,
                 proceeds - take * lot.cost_per_unit_eur, (t.date - lot.buy_date).days,

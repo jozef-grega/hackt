@@ -39,7 +39,7 @@ function feesCurrencyLabel(currency: string): string {
   return isMinor(currency) ? "GBP, pounds" : currency
 }
 
-type Errors = Partial<Record<"instrument" | "date" | "qty" | "price" | "fees" | "target" | "stop", string>>
+type Errors = Partial<Record<"instrument" | "date" | "qty" | "price" | "fees" | "fxFee" | "target" | "stop", string>>
 
 function NumberField({ id, label, term, value, onChange, error, hint, placeholder }: {
   id: string; label: string; term?: TermKey; value: string; onChange: (v: string) => void; error?: string; hint?: string; placeholder?: string
@@ -80,6 +80,7 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
   const [qty, setQty] = useState("")
   const [price, setPrice] = useState("")
   const [fees, setFees] = useState("")
+  const [fxFee, setFxFee] = useState("")
   const [target, setTarget] = useState(asTyped(initial.target_price))
   const [stop, setStop] = useState(asTyped(initial.stop_price))
   const [note, setNote] = useState(initial.note ?? "")
@@ -89,6 +90,8 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
   const currency = instrument?.currency ?? null
   const cur = currency ? ` (${currencyLabel(currency)})` : ""
   const feesCur = currency ? ` (${feesCurrencyLabel(currency)})` : ""
+  // Buying something not quoted in EUR, XTB converts the account's euros and charges for it.
+  const converts = currency !== null && currency !== "EUR"
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -96,6 +99,7 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
     const q = parseAmount(qty, 6)
     const p = parseAmount(price, 4)
     const f = fees.trim() ? parseAmount(fees, 2) : 0
+    const fx = converts && fxFee.trim() ? parseAmount(fxFee, 2) : 0
     const t = side === "buy" && target.trim() ? parseAmount(target, 4) : null
     const s = side === "buy" && stop.trim() ? parseAmount(stop, 4) : null
     if (!instrument) next.instrument = "Choose the instrument you traded."
@@ -104,14 +108,15 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
     if (q === null || q <= 0) next.qty = ambiguousAmount(qty, 6) ?? "Enter a quantity, such as 2 or 0,5."
     if (p === null) next.price = ambiguousAmount(price, 4) ?? "Enter a price, such as 101,25."
     if (f === null) next.fees = "Enter fees, such as 1,50, or leave it empty."
+    if (fx === null) next.fxFee = "Enter the conversion fee in euros, such as 2,40, or leave it empty."
     if (side === "buy" && target.trim() && t === null) next.target = ambiguousAmount(target, 4) ?? "Enter a price, or leave it empty."
     if (side === "buy" && stop.trim() && s === null) next.stop = ambiguousAmount(stop, 4) ?? "Enter a price, or leave it empty."
     if (t !== null && s !== null && s >= t) next.stop = "The stop should be below the target."
     setErrors(next)
-    if (Object.keys(next).length || !instrument || q === null || p === null || f === null) return
+    if (Object.keys(next).length || !instrument || q === null || p === null || f === null || fx === null) return
 
     const trade: TradeIn = {
-      date, instrument_id: instrument.id, side, qty: q, price: p, fees: f, currency: instrument.currency,
+      date, instrument_id: instrument.id, side, qty: q, price: p, fees: f, fx_fee_eur: fx, currency: instrument.currency,
       bucket_tag: bucket,
       signal_event_id: initial.signal_event_id ?? null,
       target_price: t, stop_price: s,
@@ -157,6 +162,11 @@ function TradeFormBody({ initial = {}, instruments, onSaved, onClose }: {
         <NumberField id={`${id}-qty`} label="Quantity" value={qty} onChange={setQty} error={errors.qty} />
         <NumberField id={`${id}-price`} label={`Price per unit${cur}`} value={price} onChange={setPrice} error={errors.price} />
         <NumberField id={`${id}-fees`} label={`Fees${feesCur}`} term="fees" value={fees} onChange={setFees} error={errors.fees} placeholder="0" />
+        {converts && (
+          <NumberField id={`${id}-fxfee`} label="Currency conversion fee (EUR)" term="fx_fee" value={fxFee} onChange={setFxFee}
+                       error={errors.fxFee} placeholder="0"
+                       hint={`What XTB charged to change your euros into ${currencyLabel(currency)}. It's in your XTB history.`} />
+        )}
 
         <Segmented name={`${id}-bucket`} legend="Bucket" aside={<TermHint k="core_or_opportunity" />} value={bucket} onChange={setBucket}
                    options={[{ value: "core", label: "Core" }, { value: "opportunity", label: "Opportunity" }]} />
