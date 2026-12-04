@@ -4,10 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import (DepositIn, DepositPlanOut, HoldingOut, InstrumentRef, LotOut, TaxOut,
-                             TradeDetail, TradeOut)
+from app.api.schemas import (DepositIn, DepositPlanOut, HistoryPointOut, HoldingOut, InstrumentRef, LotOut,
+                             PortfolioHistoryOut, TaxOut, TradeDetail, TradeOut)
 from app.api.deps import get_session
 from app.models import Instrument, Trade
+from app.portfolio.history import portfolio_history
 from app.portfolio.lots import TradeIn, add_trade, delete_trade, holdings, tax_free_date
 from app.portfolio.splitter import plan_deposit_for
 from app.portfolio.tax import year_summary
@@ -38,6 +39,17 @@ def get_portfolio(session: Session = Depends(get_session)):
         )
         for h in holdings(session, date.today())
     ]
+
+
+@router.get("/portfolio/history", response_model=PortfolioHistoryOut)
+def get_portfolio_history(instrument_id: int | None = None, session: Session = Depends(get_session)):
+    """Daily value against invested money since the first trade; one instrument's position when given."""
+    if instrument_id is not None and session.get(Instrument, instrument_id) is None:
+        raise HTTPException(404, "instrument not found")
+    h = portfolio_history(session, date.today(), instrument_id)
+    return PortfolioHistoryOut(
+        points=[HistoryPointOut(date=p.date, value_eur=p.value_eur, invested_eur=p.invested_eur) for p in h.points],
+        realised_eur=h.realised_eur)
 
 
 @router.get("/trades", response_model=list[TradeDetail])

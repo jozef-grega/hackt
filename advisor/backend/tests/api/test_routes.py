@@ -317,6 +317,19 @@ def test_portfolio_trades_tax(client, factory):
         "currency": "EUR"}).status_code == 404
 
 
+def test_portfolio_history_whole_and_per_instrument(client, factory):
+    assert client.get("/api/portfolio/history").json() == {"points": [], "realised_eur": None}
+    iid = _vwce(factory)
+    _buy(client, iid, qty=10, price=100.0, d=TODAY - timedelta(days=10))
+    _sell(client, iid, 4, price=120.0)
+    whole = client.get("/api/portfolio/history").json()
+    assert whole["points"] and whole["realised_eur"] == pytest.approx(80.0)
+    assert set(whole["points"][-1]) == {"date", "value_eur", "invested_eur"}
+    assert whole["points"][-1]["invested_eur"] == pytest.approx(600.0)
+    assert client.get("/api/portfolio/history", params={"instrument_id": iid}).json() == whole
+    assert client.get("/api/portfolio/history", params={"instrument_id": 99999}).status_code == 404
+
+
 def test_trade_oversell_returns_422(client, factory):
     iid = _vwce(factory)
     _buy(client, iid, qty=1)

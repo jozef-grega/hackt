@@ -191,6 +191,17 @@ class HoldingOut(BaseModel):
     notes: list[str]  # e.g. "missing FX rate for USD on 2026-12-01"
 
 
+class HistoryPointOut(BaseModel):
+    date: date
+    value_eur: float | None
+    invested_eur: float | None
+
+
+class PortfolioHistoryOut(BaseModel):
+    points: list[HistoryPointOut]
+    realised_eur: float | None
+
+
 class TradeOut(BaseModel):
     id: int
     date: date

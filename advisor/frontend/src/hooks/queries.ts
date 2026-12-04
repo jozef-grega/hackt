@@ -55,6 +55,11 @@ export const useBacktests = () =>
 
 export const usePortfolio = () => useQuery({ queryKey: keys.portfolio, queryFn: api.getPortfolio })
 
+/** Whole portfolio, or one instrument's position; under "portfolio" so recording a trade refreshes it. */
+export const usePortfolioHistory = (instrumentId?: number) =>
+  useQuery({ queryKey: ["portfolio", "history", instrumentId ?? "all"],
+             queryFn: () => api.getPortfolioHistory(instrumentId) })
+
 export const useTrades = (filters: TradeFilters = {}) =>
   useQuery({ queryKey: keys.trades(filters), queryFn: () => api.listTrades(filters) })
 

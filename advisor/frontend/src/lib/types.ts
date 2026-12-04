@@ -273,6 +273,20 @@ export interface TradeDetail {
   note: string | null
 }
 
+/** GET /portfolio/history: daily value against the money still in it, from the first trade. */
+export interface HistoryPoint {
+  date: string
+  /** null when a held instrument had no price yet that day, or an exchange rate was missing. */
+  value_eur: number | null
+  invested_eur: number | null
+}
+
+export interface PortfolioHistory {
+  points: HistoryPoint[]
+  /** Gains locked in by sells, all years; null when an exchange rate is missing. */
+  realised_eur: number | null
+}
+
 export interface TradeFilters {
   instrument_id?: number
   year?: number

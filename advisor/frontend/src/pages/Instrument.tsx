@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useState } from "react"
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react"
 import { ArrowLeft, Star } from "lucide-react"
 import { Link, useParams } from "react-router"
 import { BacktestTable } from "@/components/BacktestTable"
@@ -10,7 +10,7 @@ import { ScorePill } from "@/components/ScorePill"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog"
 import {
-  useBacktests, useDashboard, useInstrument, useInstrumentSignals, usePrices, useUpdateInstrument,
+  useBacktests, useDashboard, useInstrument, useInstrumentSignals, usePrices, useTrades, useUpdateInstrument,
 } from "@/hooks/queries"
 import { formatDate, formatNumber, formatPct } from "@/lib/format"
 import { distributionLabel, themeLabel, typeLabel } from "@/lib/labels"
@@ -18,6 +18,7 @@ import { toneOf } from "@/lib/tone"
 import type { InstrumentDetail, PriceRange, Signal } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Term, TermHint } from "@/components/Term"
+import { YourPosition } from "@/components/YourPosition"
 import type { TermKey } from "@/lib/glossary"
 
 // Chart code (lightweight-charts) loads with the instrument page's charts, not with the app shell.
@@ -312,6 +313,8 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
   const [range, setRange] = useState<PriceRange>("1Y")
   const prices = usePrices(inst.id, range)
   const dashboard = useDashboard()
+  const trades = useTrades({ instrument_id: inst.id })
+  const chartTrades = useMemo(() => (trades.data ?? []).map((t) => ({ date: t.date, side: t.side === "sell" ? "sell" as const : "buy" as const, qty: t.qty })), [trades.data])
   const lastDate = prices.data?.at(-1)?.date ?? null
 
   return (
@@ -342,10 +345,12 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
         </div>
       </section>
 
+      <YourPosition inst={inst} />
+
       <section aria-labelledby="price-heading" className="flex min-w-0 flex-col gap-3 rounded-lg border border-brass/25 bg-card p-4 sm:p-5">
         <h2 id="price-heading" className="sr-only">Price</h2>
         <Suspense fallback={<ChartFallback className="h-[26rem] sm:h-[32rem]" />}>
-          <PriceChart instrumentId={inst.id} currency={inst.currency} range={range} onRangeChange={setRange} />
+          <PriceChart instrumentId={inst.id} currency={inst.currency} range={range} onRangeChange={setRange} trades={chartTrades} />
         </Suspense>
       </section>
 

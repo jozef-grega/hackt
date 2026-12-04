@@ -1,6 +1,6 @@
 import type {
   Backtest, Bucket, Dashboard, DepositPlan, EditableSettings, Holding, InstrumentCreateExtra,
-  InstrumentDetail, InstrumentFilters, InstrumentPatch, InstrumentRow, NotifyChannel, PricePoint,
+  InstrumentDetail, InstrumentFilters, InstrumentPatch, InstrumentRow, NotifyChannel, PortfolioHistory, PricePoint,
   PriceRange, RiskProfile, SearchResult, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
 } from "./types"
 
@@ -88,6 +88,8 @@ export const getBacktests = () => request<Backtest[]>("GET", "/backtests")
 
 // Portfolio & tax
 export const getPortfolio = () => request<Holding[]>("GET", "/portfolio")
+export const getPortfolioHistory = (instrumentId?: number) =>
+  request<PortfolioHistory>("GET", "/portfolio/history", undefined, { instrument_id: instrumentId })
 export const listTrades = (filters: TradeFilters = {}) =>
   request<TradeDetail[]>("GET", "/trades", undefined, { ...filters })
 export const addTrade = (t: TradeIn) => request<Trade>("POST", "/trades", t)

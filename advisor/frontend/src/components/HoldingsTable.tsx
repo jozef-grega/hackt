@@ -10,7 +10,8 @@ import { Term } from "@/components/Term"
 
 const TONE = { gain: "text-gain", loss: "text-loss", neutral: "" } as const
 
-function Lots({ holding, now }: { holding: Holding; now: Date }) {
+/** One holding's open lots, oldest first, with gain and tax-free date each. */
+export function Lots({ holding, now }: { holding: Holding; now: Date }) {
   const unit = holding.value_eur !== null && holding.qty > 0 ? holding.value_eur / holding.qty : null
   return (
     <table className="w-full text-[0.8125rem]">

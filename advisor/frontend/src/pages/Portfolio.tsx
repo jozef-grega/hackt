@@ -4,6 +4,7 @@ import { HoldingsTable } from "@/components/HoldingsTable"
 import { PageHeader } from "@/components/PageHeader"
 import { StatCard } from "@/components/StatCard"
 import { TradeForm } from "@/components/TradeForm"
+import { ValueHistoryChart } from "@/components/ValueHistoryChart"
 import { TradeList } from "@/components/TradeList"
 import { Button } from "@/components/ui/button"
 import { usePortfolio, useSettings, useTax, useTrades } from "@/hooks/queries"
@@ -119,6 +120,10 @@ export default function Portfolio() {
           )}
         </div>
       )}
+
+      <Panel id="value-history" title="Value over time">
+        <ValueHistoryChart realised />
+      </Panel>
 
       <Panel id="holdings" title="Holdings"
              aside={<span className="text-xs text-muted-foreground">Each <Term k="lot">lot</Term> is <Term k="tax_free">tax-free</Term> after one year</span>}>

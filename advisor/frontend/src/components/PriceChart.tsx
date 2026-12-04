@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  AreaSeries, CandlestickSeries, createChart, HistogramSeries, LineSeries, LineStyle, type Time,
+  AreaSeries, CandlestickSeries, createChart, createSeriesMarkers, HistogramSeries, LineSeries, LineStyle,
+  type Time,
 } from "lightweight-charts"
 import { Button } from "@/components/ui/button"
 import { usePrices } from "@/hooks/queries"
 import { baseChartOptions, type ChartColours, useChartColours, withAlpha } from "@/lib/chartTheme"
 import { formatDate, formatNumber, formatPct } from "@/lib/format"
+import { type ChartTrade, tradeMarkers } from "@/lib/position"
 import { toneOf } from "@/lib/tone"
 import type { PricePoint, PriceRange } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -42,7 +44,7 @@ function volumeColour(r: PricePoint, previousClose: number | null, c: ChartColou
   return r.close >= base ? c.gain : c.loss
 }
 
-function drawPriceChart(el: HTMLElement, rows: PricePoint[], c: ChartColours) {
+function drawPriceChart(el: HTMLElement, rows: PricePoint[], c: ChartColours, trades: ChartTrade[]) {
   const chart = createChart(el, baseChartOptions(c))
   const price = { type: "custom" as const, formatter: (p: number) => formatNumber(p), minMove: 0.01 }
   const line = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: price }
@@ -55,12 +57,14 @@ function drawPriceChart(el: HTMLElement, rows: PricePoint[], c: ChartColours) {
     candles.setData(rows.filter((r) => r.close !== null).map((r) => ({
       time: r.date as Time, open: r.open as number, high: r.high as number, low: r.low as number, close: r.close as number,
     })))
+    if (trades.length) createSeriesMarkers(candles, tradeMarkers(rows, trades, c))
   } else {
     const area = chart.addSeries(AreaSeries, {
       lineColor: c.text, lineWidth: 2, topColor: withAlpha(c.text, 0.14), bottomColor: withAlpha(c.text, 0),
       priceLineColor: c.muted, priceFormat: price,
     })
     area.setData(points(rows, (r) => r.close))
+    if (trades.length) createSeriesMarkers(area, tradeMarkers(rows, trades, c))
   }
   chart.priceScale("right").applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 } })
 
@@ -120,16 +124,16 @@ function Legend({ last }: { last: PricePoint }) {
   )
 }
 
-function Canvas({ rows, label }: { rows: PricePoint[]; label: string }) {
+function Canvas({ rows, label, trades }: { rows: PricePoint[]; label: string; trades: ChartTrade[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const colours = useChartColours()
 
   // Rebuilt when the data or the theme changes; disposed on unmount.
   useEffect(() => {
     if (!ref.current) return
-    const chart = drawPriceChart(ref.current, rows, colours)
+    const chart = drawPriceChart(ref.current, rows, colours, trades)
     return () => chart.remove()
-  }, [rows, colours])
+  }, [rows, colours, trades])
 
   return <div ref={ref} role="img" aria-label={label} className="h-[22rem] w-full sm:h-[28rem]" />
 }
@@ -141,10 +145,14 @@ interface PriceChartProps {
   /** Controlled range; leave out to let the chart keep its own. */
   range?: PriceRange
   onRangeChange?: (range: PriceRange) => void
+  /** Your own buys and sells, marked on the chart. */
+  trades?: ChartTrade[]
 }
 
+const NO_TRADES: ChartTrade[] = []
+
 /** Price (candles, or a line when there is no OHLC), 50/200-day averages, volume and an RSI pane. */
-export function PriceChart({ instrumentId, currency, range: controlled, onRangeChange }: PriceChartProps) {
+export function PriceChart({ instrumentId, currency, range: controlled, onRangeChange, trades = NO_TRADES }: PriceChartProps) {
   const [own, setOwn] = useState<PriceRange>("1Y")
   const range = controlled ?? own
   const prices = usePrices(instrumentId, range)
@@ -213,7 +221,8 @@ export function PriceChart({ instrumentId, currency, range: controlled, onRangeC
         <>
           <Canvas
             rows={rows}
-            label={`Price chart over ${RANGE_NAME[range]}: ${formatNumber(first?.close)} to ${formatNumber(last?.close)} ${currency}, with 50 and 200-day averages, volume and RSI.`}
+            trades={trades}
+            label={`Price chart over ${RANGE_NAME[range]}: ${formatNumber(first?.close)} to ${formatNumber(last?.close)} ${currency}, with 50 and 200-day averages, volume and RSI${trades.length ? `, and your ${trades.length} trades marked` : ""}.`}
           />
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
             {last && <Legend last={rows.at(-1) ?? last} />}
