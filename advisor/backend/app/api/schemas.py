@@ -19,6 +19,8 @@ class SignalOut(BaseModel):
     score: float
     status: str
     payload: dict
+    # The order this idea suggests (amount, units, stop, target, copyable text); None if it isn't a trade.
+    order: dict | None = None
 
 
 class SignalPatch(BaseModel):

@@ -45,6 +45,11 @@ DEFAULTS: dict[str, object] = {
     "ntfy_server": "https://ntfy.sh",
     "ntfy_topic": None,
     "app_base_url": "http://127.0.0.1:8000",
+    # first-days checklist (see app/advice/setup.py)
+    "setup_profile_confirmed": False,
+    "setup_notifications_done": False,
+    "setup_holdings_done": False,
+    "setup_dismissed": False,
     # tax
     "tax_rate_low": 0.19,
     "tax_threshold_eur": 48441.43,

@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import Dashboard from "./Dashboard"
 import * as api from "@/lib/api"
 import { ApiError } from "@/lib/api"
-import type { Dashboard as DashboardData, Signal } from "@/lib/types"
+import type { Action, Dashboard as DashboardData, SetupStatus, Signal } from "@/lib/types"
 
 const idea = (id: number, instrument: Signal["instrument"], reasons: string[]): Signal => ({
   id, detector: "quality_dip", label: "Quality dip", instrument, date: "2026-12-02", score: 80 - id,
@@ -34,6 +34,18 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   getDashboard: vi.fn(async () => data),
   refreshData: vi.fn(async () => ({ status: "started" })),
+  getActions: vi.fn(async (): Promise<Action[]> => [
+    { rank: 10, tone: "urgent", kind: "sell", title: "Sell alert: NVDA reached your target", detail: "Sell 3 units of NVDA",
+      link: "/ideas?event=4", signal_id: 4 },
+    { rank: 40, tone: "action", kind: "deposit", title: "Have money to invest? Plan your deposit", detail: null,
+      link: "/#deposit-planner", signal_id: null },
+  ]),
+  getSetup: vi.fn(async (): Promise<SetupStatus> => ({
+    steps: [{ key: "xtb", done: false, remaining: 12 }, { key: "profile", done: true },
+            { key: "notifications", done: false }, { key: "holdings", done: false }],
+    complete: false, dismissed: false, risk_profile: "growth",
+  })),
+  saveSettings: vi.fn(async () => ({})),
 }))
 
 function renderDashboard() {
@@ -46,6 +58,28 @@ function renderDashboard() {
 }
 
 describe("Dashboard", () => {
+  it("leads with what to do now, most important first, each linking to where you act", async () => {
+    renderDashboard()
+    const todo = await screen.findByRole("list", { name: "To do, most important first" })
+    const links = within(todo).getAllByRole("link")
+    expect(links[0]).toHaveTextContent("Sell alert: NVDA reached your target")
+    expect(links[0]).toHaveAttribute("href", "/ideas?event=4")
+    expect(links[1]).toHaveAttribute("href", "/#deposit-planner")
+  })
+
+  it("shows the getting started steps left, and hides them on request", async () => {
+    renderDashboard()
+    const card = await screen.findByRole("region", { name: "Getting started" })
+    expect(card).toHaveTextContent("3 of 4 steps left")
+    expect(card).toHaveTextContent("12 left to check.")
+    expect(within(card).getByRole("link", { name: "Check them now" })).toHaveAttribute("href", "/setup/xtb")
+    expect(card).toHaveTextContent("Pick your risk profile (done)")
+    fireEvent.click(within(card).getByRole("button", { name: "I don't own anything yet" }))
+    await waitFor(() => expect(api.saveSettings).toHaveBeenCalledWith({ setup_holdings_done: true }))
+    fireEvent.click(within(card).getByRole("button", { name: "Hide the getting started list" }))
+    await waitFor(() => expect(api.saveSettings).toHaveBeenLastCalledWith({ setup_dismissed: true }))
+  })
+
   it("links each idea to its instrument, or to the inbox for portfolio events, with a one-line reason", async () => {
     renderDashboard()
     const list = await screen.findByRole("list", { name: "Top ideas" })

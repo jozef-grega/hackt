@@ -1,7 +1,8 @@
-import { type FormEvent, useEffect, useRef, useState } from "react"
-import { Check, ChevronRight, Copy } from "lucide-react"
+import { type FormEvent, useState } from "react"
+import { ChevronRight } from "lucide-react"
 import { Link } from "react-router"
 import { Button } from "@/components/ui/button"
+import { CopyButton } from "@/components/CopyButton"
 import { Disclaimer } from "@/components/Disclaimer"
 import { useInstrument, usePlanDeposit } from "@/hooks/queries"
 import { parseAmount } from "@/lib/amount"
@@ -27,38 +28,6 @@ function ListingLink({ instrumentId, symbol }: { instrumentId: number; symbol: s
       </span>
       <ChevronRight aria-hidden className="size-3.5 shrink-0 text-brass" />
     </Link>
-  )
-}
-
-type CopyState = "idle" | "copied" | "failed"
-
-function CopyButton({ text }: { text: string }) {
-  const [state, setState] = useState<CopyState>("idle")
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  async function copy() {
-    clearTimeout(timer.current)
-    try {
-      if (!navigator.clipboard) throw new Error("clipboard unavailable")
-      await navigator.clipboard.writeText(text)
-      setState("copied")
-      timer.current = setTimeout(() => setState("idle"), 2000)
-    } catch {
-      setState("failed")
-    }
-  }
-
-  return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
-      <Button type="button" variant="outline" size="sm" onClick={() => void copy()} aria-label={`Copy "${text}"`}>
-        {state === "copied" ? <Check className="text-gain" /> : <Copy />}
-        <span aria-live="polite">{state === "copied" ? "Copied" : "Copy"}</span>
-      </Button>
-      {state === "failed" && (
-        <span className="max-w-40 text-right text-xs text-loss">Couldn't copy. Select the line and copy it by hand.</span>
-      )}
-    </div>
   )
 }
 

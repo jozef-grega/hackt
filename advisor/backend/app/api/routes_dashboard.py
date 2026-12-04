@@ -53,7 +53,7 @@ def dashboard(session: Session = Depends(get_session)):
         .order_by(SignalEvent.score.desc(), SignalEvent.date.desc()).limit(TOP_IDEAS))
     return DashboardOut(
         portfolio=_portfolio_summary(session),
-        top_ideas=[signal_out(session, e) for e in ideas],
+        top_ideas=[signal_out(session, e) for e in ideas],  # no order: the Dashboard links to Ideas
         sources=[SourceOut(source=s.source, last_success=s.last_success, last_failure=s.last_failure,
                            last_error=s.last_error)
                  for s in session.scalars(select(SourceStatus).order_by(SourceStatus.source))],

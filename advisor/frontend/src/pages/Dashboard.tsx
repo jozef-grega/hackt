@@ -15,6 +15,8 @@ import { hasFailed } from "@/lib/freshness"
 import { toneOf } from "@/lib/tone"
 import type { Dashboard as DashboardData, PortfolioSummary, Signal, SourceStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { GettingStarted } from "@/components/GettingStarted"
+import { WhatToDoNow } from "@/components/WhatToDoNow"
 import { Term } from "@/components/Term"
 import type { TermKey } from "@/lib/glossary"
 
@@ -199,6 +201,9 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader title="Dashboard" description="Your plan at a glance: what you hold, and what deserves a look." />
+
+      <GettingStarted />
+      <WhatToDoNow />
 
       {dashboard.isError && (
         <LoadError message={dashboard.error.message} hasData={!!data} onRetry={() => void dashboard.refetch()} />

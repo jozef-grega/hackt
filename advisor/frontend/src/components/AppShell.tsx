@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react"
 import { Link, Outlet, useLocation } from "react-router"
+import { useHashScroll } from "@/hooks/useHashScroll"
 import { Inbox, LayoutDashboard, Settings2, Telescope, Wallet } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Disclaimer } from "@/components/Disclaimer"
@@ -141,6 +142,7 @@ function ServerNotice({ onRetry }: { onRetry: () => void }) {
 /** App frame: sidebar on desktop, top bar + bottom nav on mobile, freshness and disclaimer on every screen. */
 export function AppShell({ children }: { children?: ReactNode }) {
   const { pathname } = useLocation()
+  useHashScroll()
   const dashboard = useDashboard()
   const newIdeas = useSignals("new").data?.length ?? 0
   const freshness = (

@@ -330,6 +330,41 @@ def test_portfolio_history_whole_and_per_instrument(client, factory):
     assert client.get("/api/portfolio/history", params={"instrument_id": 99999}).status_code == 404
 
 
+def test_actions_and_setup_endpoints(client, factory):
+    acts = client.get("/api/actions").json()
+    assert acts and acts[0]["kind"] in {"deposit", "stale"} and {"title", "detail", "link", "tone"} <= acts[0].keys()
+    st = client.get("/api/setup").json()
+    assert [x["key"] for x in st["steps"]] == ["xtb", "profile", "notifications", "holdings"]
+    assert st["steps"][0]["remaining"] > 0 and st["dismissed"] is False
+    assert client.put("/api/settings", json={"setup_profile_confirmed": True, "setup_dismissed": True}).status_code == 200
+    st = client.get("/api/setup").json()
+    assert st["steps"][1]["done"] is True and st["dismissed"] is True
+
+
+def test_xtb_check_records_the_answer_and_clears_the_guess(client, factory):
+    rows = client.get("/api/setup/xtb").json()
+    assert rows and all(not r["checked"] for r in rows)
+    iid = _vwce(factory)
+    r = client.post(f"/api/setup/xtb/{iid}", json={"available": False}).json()
+    assert r == {**r, "checked": True, "xtb_available": False}
+    with factory() as s:
+        inst = s.get(Instrument, iid)
+        assert "verify-on-xtb" not in inst.tags and inst.xtb_available is False
+    assert client.get("/api/setup").json()["steps"][0]["remaining"] == len(rows) - 1
+    assert client.get("/api/setup/xtb").json()[-1]["id"] == iid  # checked ones go last
+    assert client.post("/api/setup/xtb/99999", json={"available": True}).status_code == 404
+
+
+def test_signals_carry_their_order(client, factory):
+    iid = _vwce(factory)
+    with factory() as s:
+        s.add(SignalEvent(detector="quality_dip", instrument_id=iid, date=TODAY, score=80, status="new",
+                          payload={"metrics": {"price": 100.0}, "stop": 92.0, "exit_target": 115.0}))
+        s.commit()
+    sig = next(x for x in client.get("/api/signals").json() if x["detector"] == "quality_dip")
+    assert sig["order"]["side"] == "buy" and sig["order"]["stop_pct"] == pytest.approx(-8.0)
+
+
 def test_trade_oversell_returns_422(client, factory):
     iid = _vwce(factory)
     _buy(client, iid, qty=1)

@@ -44,6 +44,36 @@ function renderIdeas(url = "/ideas") {
   )
 }
 
+describe("Ideas, to review", () => {
+  it("shows the 5 strongest first, and the rest on request", async () => {
+    const many = Array.from({ length: 7 }, (_, i): Signal => ({
+      ...breakout, id: 100 + i, score: 90 - i, status: "new",
+      instrument: { id: 3, symbol: `S${i}`, name: `Stock ${i}` },
+    }))
+    vi.mocked(api.listSignals).mockResolvedValueOnce(many)
+    renderIdeas()
+    const list = await screen.findByRole("list", { name: "To review" })
+    expect(within(list).getAllByRole("article")).toHaveLength(5)
+    expect(screen.getByText("Showing the 5 strongest of 7 ideas to review.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Show all 7" }))
+    expect(within(list).getAllByRole("article")).toHaveLength(7)
+  })
+
+  it("shows the order an idea suggests, with a line to copy", async () => {
+    vi.mocked(api.listSignals).mockResolvedValueOnce([{ ...dip, order: {
+      side: "buy", symbol: "MSFT", amount_eur: 400, units: 1.15, price: 405.6, currency: "USD",
+      stop: 344.76, stop_pct: -15, target: 520, target_pct: 28.2,
+      text: "Buy 400 € of MSFT (about 1,15 units at 405,60 USD), stop loss 344,76 (-15,0 %)", note: null,
+    } }])
+    renderIdeas()
+    const ticket = await screen.findByRole("region", { name: "Your order on XTB" })
+    expect(ticket).toHaveTextContent(/Buy 400,00\s€ of MSFT/)
+    expect(ticket).toHaveTextContent("About 1,15 units at 405,60 USD")
+    expect(within(ticket).getByRole("button", { name: /^Copy "Buy 400 € of MSFT/ })).toBeInTheDocument()
+    expect(ticket).toHaveTextContent("How to place it on XTB")
+  })
+})
+
 describe("Ideas", () => {
   beforeEach(() => {
     vi.mocked(api.addTrade).mockReset()

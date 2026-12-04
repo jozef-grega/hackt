@@ -47,10 +47,14 @@ function draftFor(s: Signal): TradeDraft {
   }
 }
 
+/** Ideas to review shown before "Show all". */
+const TOP_TO_REVIEW = 5
+
 const viewOf = (status: SignalStatus): View => VIEWS.find((v) => v.statuses.includes(status))!.key
 
 export default function Ideas() {
   const [view, setView] = useState<View>("open")
+  const [showAll, setShowAll] = useState(false)
   // Notification deep link: /ideas?event=<id> opens the view holding that idea and scrolls to it.
   const [params] = useSearchParams()
   const linked = Number(params.get("event")) || null
@@ -88,7 +92,11 @@ export default function Ideas() {
   }, [target, handledLink, view])
 
   const current = VIEWS.find((v) => v.key === view)!
-  const shown = all.filter((s) => current.statuses.includes(s.status)).sort(byPriority)
+  const inView = all.filter((s) => current.statuses.includes(s.status)).sort(byPriority)
+  // To review: the strongest few first, so there's a clear place to start; a linked idea is always shown.
+  const limited = view === "open" && !showAll && inView.length > TOP_TO_REVIEW
+    && !(target && inView.indexOf(target) >= TOP_TO_REVIEW)
+  const shown = limited ? inView.slice(0, TOP_TO_REVIEW) : inView
   const currencyOf = (id: number | undefined) => instruments.data?.find((i) => i.id === id)?.currency ?? null
 
   return (
@@ -175,6 +183,13 @@ export default function Ideas() {
             </li>
           ))}
         </ul>
+      )}
+
+      {limited && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <span>Showing the {TOP_TO_REVIEW} strongest of {inView.length} ideas to review.</span>
+          <Button size="sm" variant="outline" onClick={() => setShowAll(true)}>Show all {inView.length}</Button>
+        </div>
       )}
 
       <TradeForm

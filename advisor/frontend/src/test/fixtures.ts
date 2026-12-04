@@ -19,6 +19,7 @@ export const settingsFixture: Settings = {
     tax_free_milestone: true, allocation_drift: true, position_target_hit: true, position_stop_hit: true,
   },
   ntfy_server: "https://ntfy.sh", ntfy_topic: "advisor-s3cretTopic123", app_base_url: "http://127.0.0.1:8000",
+  setup_profile_confirmed: false, setup_notifications_done: false, setup_holdings_done: false, setup_dismissed: false,
   tax_rate_low: 0.19, tax_threshold_eur: 48441.43, tax_rate_high: 0.25, tax_short_term_exemption_eur: 500,
   tax_long_term_exemption_cap_eur: 500000, tax_health_levy_enabled: false, tax_health_levy_rate: 0.15,
   tax_other_income_eur: 0,

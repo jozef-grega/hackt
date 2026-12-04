@@ -1,4 +1,5 @@
 import { Link } from "react-router"
+import { OrderTicket } from "@/components/OrderTicket"
 import { PriceOnlyTag } from "@/components/PriceOnlyTag"
 import { ScorePill } from "@/components/ScorePill"
 import { Button } from "@/components/ui/button"
@@ -89,8 +90,11 @@ function Backtest({ backtest }: { backtest: Record<string, unknown> }) {
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        How often the price was higher afterwards (<Term k="hit_rate">hit rate</Term>), over {formatNumber(count, 0)} past signals of this kind
-        {typeof backtest.first_date === "string" && <> since <span className="whitespace-nowrap">{formatDate(backtest.first_date)}</span></>}
+        <span>
+          How often the price was higher afterwards (<Term k="hit_rate">hit rate</Term>), over {formatNumber(count, 0)} past
+          signals of this kind
+          {typeof backtest.first_date === "string" && <> since <span className="whitespace-nowrap">{formatDate(backtest.first_date)}</span></>}
+        </span>
         <TermHint k="backtest" />
         <PriceOnlyTag />
       </p>
@@ -172,6 +176,10 @@ export function SignalCard({ signal, currency, recorded = false, onStatus, onTra
 
       {price !== null && (target !== null || stop !== null) && (
         <LevelStrip price={price} target={target} stop={stop} currency={currency ?? ""} />
+      )}
+
+      {signal.order && (
+        <OrderTicket order={signal.order} levels={!(price !== null && (target !== null || stop !== null))} />
       )}
 
       {afterTax !== null && (

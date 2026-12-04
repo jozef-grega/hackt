@@ -26,6 +26,57 @@ export interface Signal {
   score: number
   status: SignalStatus
   payload: Record<string, unknown>
+  /** The order this idea suggests on XTB; null when it isn't a trade, or once it's acted on or dismissed. */
+  order?: SuggestedOrder | null
+}
+
+export interface SuggestedOrder {
+  side: "buy" | "sell"
+  symbol: string
+  /** null when there's no room for a short-term buy; `note` says why. */
+  amount_eur: number | null
+  units: number | null
+  price: number
+  currency: string
+  stop: number | null
+  stop_pct: number | null
+  target: number | null
+  target_pct: number | null
+  /** One line to copy, as you'd enter it on XTB. */
+  text: string
+  note: string | null
+}
+
+/** One line of "What to do now", most important first. */
+export interface Action {
+  rank: number
+  tone: "urgent" | "warn" | "action" | "info" | "ok"
+  kind: "sell" | "stale" | "cap" | "ideas" | "deposit" | "tax_free" | "ok"
+  title: string
+  detail: string | null
+  link: string
+  signal_id: number | null
+}
+
+export type SetupStepKey = "xtb" | "profile" | "notifications" | "holdings"
+
+export interface SetupStatus {
+  steps: { key: SetupStepKey; done: boolean; remaining?: number }[]
+  complete: boolean
+  dismissed: boolean
+  risk_profile: RiskProfile | null
+}
+
+export interface XtbCheckRow {
+  id: number
+  symbol: string
+  name: string
+  type: InstrumentType
+  exchange: string
+  currency: string
+  xtb_available: boolean
+  /** You've answered for it; false while it's still the starter list's guess. */
+  checked: boolean
 }
 
 export interface AllocationRow {
@@ -349,6 +400,10 @@ export interface Settings {
   ntfy_server: string
   ntfy_topic: string | null
   app_base_url: string
+  setup_profile_confirmed: boolean
+  setup_notifications_done: boolean
+  setup_holdings_done: boolean
+  setup_dismissed: boolean
   tax_rate_low: number
   tax_threshold_eur: number
   tax_rate_high: number

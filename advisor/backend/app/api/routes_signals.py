@@ -1,7 +1,10 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.advice.orders import PortfolioRoom, order_for, portfolio_room
 from app.api.deps import get_session
 from app.api.schemas import BacktestOut, InstrumentRef, SignalOut, SignalPatch
 from app.models import Instrument, SignalEvent
@@ -18,13 +21,14 @@ def only_suggestable(query):
         SignalEvent.instrument_id.is_(None) | Instrument.xtb_available.is_(True))
 
 
-def signal_out(session: Session, event: SignalEvent) -> SignalOut:
+def signal_out(session: Session, event: SignalEvent, room: PortfolioRoom | None = None) -> SignalOut:
     inst = session.get(Instrument, event.instrument_id) if event.instrument_id else None
     return SignalOut(
         id=event.id, detector=event.detector,
         label=DETECTOR_LABELS.get(event.detector, event.detector),
         instrument=InstrumentRef(id=inst.id, symbol=inst.symbol, name=inst.name) if inst else None,
         date=event.date, score=event.score, status=event.status, payload=event.payload or {},
+        order=order_for(session, event, room) if room is not None and event.status in ("new", "seen") else None,
     )
 
 
@@ -43,7 +47,8 @@ def list_signals(status: str | None = None, instrument_id: int | None = None, li
             SignalEvent.date.desc(), SignalEvent.id.desc()).limit(limit)
     if status:
         q = q.where(SignalEvent.status == status)
-    return [signal_out(session, e) for e in session.scalars(q)]
+    room = portfolio_room(session, date.today())
+    return [signal_out(session, e, room) for e in session.scalars(q)]
 
 
 @router.patch("/signals/{signal_id}", response_model=SignalOut)

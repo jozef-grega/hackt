@@ -11,6 +11,7 @@ const Instrument = lazy(() => import("@/pages/Instrument"))
 const NotFound = lazy(() => import("@/pages/NotFound"))
 const Portfolio = lazy(() => import("@/pages/Portfolio"))
 const Settings = lazy(() => import("@/pages/Settings"))
+const XtbCheck = lazy(() => import("@/pages/XtbCheck"))
 
 const queryClient = createQueryClient()
 
@@ -24,6 +25,7 @@ export function AppRoutes() {
         <Route path="instrument/:id" element={<Instrument />} />
         <Route path="portfolio" element={<Portfolio />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="setup/xtb" element={<XtbCheck />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

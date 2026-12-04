@@ -1,7 +1,7 @@
 import type {
-  Backtest, Bucket, Dashboard, DepositPlan, EditableSettings, Holding, InstrumentCreateExtra,
+  Action, Backtest, Bucket, Dashboard, DepositPlan, EditableSettings, Holding, InstrumentCreateExtra,
   InstrumentDetail, InstrumentFilters, InstrumentPatch, InstrumentRow, NotifyChannel, PortfolioHistory, PricePoint,
-  PriceRange, RiskProfile, SearchResult, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn,
+  PriceRange, RiskProfile, SearchResult, SetupStatus, Settings, Signal, SignalFilters, SignalStatus, Tax, Trade, TradeDetail, TradeFilters, TradeIn, XtbCheckRow,
 } from "./types"
 
 const BASE = "/api"
@@ -62,6 +62,11 @@ async function request<T>(method: string, path: string, body?: unknown, query?: 
 
 // Dashboard & deposits
 export const getDashboard = () => request<Dashboard>("GET", "/dashboard")
+export const getActions = () => request<Action[]>("GET", "/actions")
+export const getSetup = () => request<SetupStatus>("GET", "/setup")
+export const getXtbCheck = () => request<XtbCheckRow[]>("GET", "/setup/xtb")
+export const answerXtbCheck = (id: number, available: boolean) =>
+  request<XtbCheckRow>("POST", `/setup/xtb/${id}`, { available })
 export const planDeposit = (amount: number) => request<DepositPlan>("POST", "/deposit-plan", { amount_eur: amount })
 /** Starts a full data update in the background (202); 409 while one is already running. */
 export const refreshData = () => request<{ status: string }>("POST", "/refresh")

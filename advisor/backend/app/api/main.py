@@ -4,7 +4,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.api import routes_dashboard, routes_instruments, routes_portfolio, routes_settings, routes_signals
+from app.api import (routes_advice, routes_dashboard, routes_instruments, routes_portfolio, routes_settings,
+                     routes_signals)
 from app.config import REPO_ROOT
 from app.data.fx import FxMissing
 from app.portfolio.lots import OversellError
@@ -31,7 +32,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for _module in (routes_dashboard, routes_instruments, routes_signals, routes_portfolio, routes_settings):
+for _module in (routes_advice, routes_dashboard, routes_instruments, routes_signals, routes_portfolio, routes_settings):
     app.include_router(_module.router, prefix="/api")
 
 
