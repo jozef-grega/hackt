@@ -115,6 +115,7 @@ class InstrumentDetail(BaseModel):
     fundamentals: dict
     fundamentals_as_of: date | None
     cheapness: dict
+    case: dict
     last_price_date: date | None
     stale: bool
 

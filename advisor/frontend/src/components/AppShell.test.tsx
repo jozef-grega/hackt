@@ -24,6 +24,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
     id: 3, name: "iShares Core MSCI World", symbol: "SWDA", yahoo_symbol: "SWDA.L", exchange: "LSE", currency: "USD",
     type: "etf", domicile: "IE", ucits: true, xtb_available: true, accumulating: true, ter: 0.2, theme: "world",
     tags: [], on_watchlist: false, fundamentals: {}, fundamentals_as_of: null,
+  case: { headline: "A long-term holding.", what: "One fund.", for: ["Cheap to hold."], against: ["Its worst fall was −34 %."], idea_id: 7 },
     cheapness: { score: null, components: {}, price_only: true },
   })),
   getPrices: vi.fn(async () => []),

@@ -11,6 +11,7 @@ const inst: InstrumentDetail = {
   id: 5, symbol: "QQQ", yahoo_symbol: "QQQ", name: "Invesco QQQ Trust", exchange: "NASDAQ", currency: "USD",
   type: "etf", domicile: "US", ucits: false, xtb_available: false, accumulating: false, ter: 0.2, theme: "nasdaq100",
   tags: [], on_watchlist: false, fundamentals: {}, fundamentals_as_of: null,
+  case: { headline: "A long-term holding.", what: "One fund.", for: ["Cheap to hold."], against: ["Its worst fall was −34 %."], idea_id: 7 },
   cheapness: { score: 62, components: { trend: 70, drawdown: 54 }, price_only: true },
   last_price_date: "2026-12-02", stale: false,
 }
@@ -64,6 +65,15 @@ describe("Instrument", () => {
 
     await waitFor(() => expect(api.updateInstrument).toHaveBeenCalledWith(5, { xtb_available: true }))
     expect(await screen.findByRole("alert")).toHaveTextContent("a non-UCITS ETF cannot be marked available at XTB")
+  })
+
+  it("explains under the name why to consider it, and what to keep in mind", async () => {
+    renderPage()
+    const why = await screen.findByRole("region", { name: "Why consider it" })
+    expect(why).toHaveTextContent("A long-term holding.")
+    expect(within(why).getByRole("list", { name: "In its favour" })).toHaveTextContent("Cheap to hold.")
+    expect(within(why).getByRole("list", { name: "Keep in mind" })).toHaveTextContent("Its worst fall was −34 %.")
+    expect(within(why).getByRole("link", { name: "Open the idea" })).toHaveAttribute("href", "/ideas?event=7")
   })
 
   it("does not ask when switching availability off", async () => {

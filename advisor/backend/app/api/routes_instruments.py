@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.advice.case import investment_case
 from app.analytics.cheapness import cheapness_score
 from app.analytics.indicators import rsi, sma
 from app.api.deps import get_price_source, get_session, get_symbol_info, get_symbol_search
@@ -123,13 +124,16 @@ def _detail(session: Session, inst: Instrument) -> InstrumentDetail:
         r = _cheapness(session, inst.id, _adj_series(df), history)
         cheap = {"score": r.score, "components": r.components, "price_only": r.price_only}
     cheap["pe_history"] = _pe_span(history)
+    fundamentals = (snap.metrics or {}) if snap else {}
+    prices = pd.Series(dtype=float) if df.empty else _adj_series(df)
+    case = investment_case(session, inst, prices, fundamentals, cheap["score"])
     return InstrumentDetail(
         id=inst.id, symbol=inst.symbol, yahoo_symbol=inst.yahoo_symbol, name=inst.name,
         exchange=inst.exchange, currency=inst.currency, type=inst.type, domicile=inst.domicile,
         ucits=inst.ucits, xtb_available=inst.xtb_available, accumulating=inst.accumulating,
         ter=inst.ter, theme=inst.theme, tags=inst.tags or [], on_watchlist=inst.on_watchlist,
-        fundamentals=(snap.metrics or {}) if snap else {}, fundamentals_as_of=snap.as_of if snap else None,
-        cheapness=cheap, last_price_date=last, stale=is_stale(last, date.today()),
+        fundamentals=fundamentals, fundamentals_as_of=snap.as_of if snap else None,
+        cheapness=cheap, case=case, last_price_date=last, stale=is_stale(last, date.today()),
     )
 
 

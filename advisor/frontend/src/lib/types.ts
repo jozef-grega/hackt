@@ -192,9 +192,20 @@ export interface InstrumentDetail {
   fundamentals: Record<string, unknown>
   fundamentals_as_of: ISODate | null
   cheapness: Cheapness
+  /** The case for and against it, in plain words. */
+  case: InvestmentCase
   last_price_date: ISODate | null
   /** No price, or the last price is older than 7 days. */
   stale: boolean
+}
+
+export interface InvestmentCase {
+  headline: string
+  what: string
+  for: string[]
+  against: string[]
+  /** The strong open idea the headline refers to, if any. */
+  idea_id: number | null
 }
 
 export interface InstrumentPatch {

@@ -18,6 +18,7 @@ import { toneOf } from "@/lib/tone"
 import type { InstrumentDetail, PriceRange, Signal } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { Term, TermHint } from "@/components/Term"
+import { WhyConsider } from "@/components/WhyConsider"
 import { YourPosition } from "@/components/YourPosition"
 import type { TermKey } from "@/lib/glossary"
 
@@ -330,6 +331,7 @@ function InstrumentPage({ inst }: { inst: InstrumentDetail }) {
             ? <FreshnessBadge dataAsOf={lastDate} sources={dashboard.data?.sources} />
             : undefined}
         />
+        <WhyConsider data={inst.case} />
       </div>
 
       <section aria-label="Details and settings" className="flex flex-col gap-5 rounded-lg border bg-card p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
